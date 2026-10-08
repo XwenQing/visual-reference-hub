@@ -61,8 +61,9 @@ macOS 上可依次双击「安装依赖.command」和「启动参考图工作台
 | ArtStation | 英文关键词搜索；详情受限时可能只取得作品封面，并注明 |
 | 花瓣 | 实验支持；搜索可能返回候选，但图片 CDN 可能拒绝下载，默认关闭 |
 | Behance | 指定 `behance.net/gallery/...` 公开作品链接导入，需勾选图源并提供链接 |
+| X（Twitter） | 指定公开帖子链接导入图片（`x.com/.../status/...` 或 `twitter.com/.../status/...`）；不做关键词搜索 |
 
-默认选择 Pinterest 和 ArtStation。Pinterest 画板链接、Behance 关键词搜索，以及小红书、微博、X、ShotDeck、新片场尚未接入。平台接口和访问限制会变化，以实际任务结果为准。
+默认选择 Pinterest 和 ArtStation。Pinterest 画板链接和 Behance 关键词搜索尚未接入；小红书、微博、ShotDeck、新片场暂缓接入，因为匿名搜索、作品接口或媒体下载需要登录、签名或订阅。X 只处理用户明确提供的公开帖子链接，不抓取时间线、搜索结果或视频。平台接口和访问限制会变化，以实际任务结果为准。
 
 Pinterest Cookie 可填写自行准备的 Netscape TXT 或 JSON 文件路径；工具不会自动读取浏览器个人资料或替用户登录。Cookie 内容不会进入模型提示和导出包。图片保留来源，采集参考不代表获得商用授权。
 
@@ -99,7 +100,7 @@ Pinterest Cookie 可填写自行准备的 Netscape TXT 或 JSON 文件路径；�
 ./.venv/bin/python reference_cli.py run --request-file examples/request.json
 ```
 
-请求支持 `brief`、`sources`、`keywords`、`source_urls`、`limit`（1–60）、`ai_mode`（`api/codex/none`）、`eagle_import` 及 Eagle 目标字段。该样例会使用模型接口并导入 Eagle，运行前检查设置。追加已有合集时使用 `eagle_folder_id/eagle_library_key`，整批放入子合集时增加 `eagle_subfolder_id`；ID 与库标识从下面的合集接口获取。
+请求支持 `brief`、`sources`、`keywords`、`source_urls`、`limit`（1–60）、`ai_mode`（`api/codex/none`）、`eagle_import` 及 Eagle 目标字段。Behance 和 X 必须在 `source_urls` 中提供对应的公开链接，并同时勾选来源；X 示例：`https://x.com/Designer/status/123456789`。该样例会使用模型接口并导入 Eagle，运行前检查设置。追加已有合集时使用 `eagle_folder_id/eagle_library_key`，整批放入子合集时增加 `eagle_subfolder_id`；ID 与库标识从下面的合集接口获取。
 
 配套 skill 位于 [skills/visual-reference-hub](skills/visual-reference-hub/SKILL.md)。保留它与仓库的连接，或在安装到 Codex 后注明仓库位置，再使用：
 
@@ -144,6 +145,6 @@ Eagle 写入请求使用当前 `library_key` 校验目标库。完整字段和�
 ./.venv/bin/python -m pytest tests -q
 ```
 
-测试使用模拟服务和临时文件，不需要真实模型密钥或 Eagle 素材库。运行依赖固定在 `requirements.txt`。Pinterest 和 Behance 采集分别使用 [pinterest-dl](https://github.com/sean1832/pinterest-dl) 和 [gallery-dl](https://github.com/mikf/gallery-dl)，适配器在 `collectors.py`；项目没有复制这些工具的源码。
+测试使用模拟服务和临时文件，不需要真实模型密钥或 Eagle 素材库。运行依赖固定在 `requirements.txt`。Pinterest 和 Behance 采集分别使用 [pinterest-dl](https://github.com/sean1832/pinterest-dl) 和 [gallery-dl](https://github.com/mikf/gallery-dl)，X 公开帖子使用无需登录的 FxTwitter 公开接口；适配器在 `collectors.py`，项目没有复制这些工具的源码。X 接口只读取帖子文字、作者和 `media.photos` 原图，不读取视频、引用帖或头像；公开帖子是否可读取仍取决于 X 和接口服务的当前状态。
 
 Eagle 旧版本清除空描述或收藏的兼容逻辑见开发说明。提交问题时可附图源、程序版本和脱敏后的报错，请勿附真实密钥、Cookie、个人素材库或整个 `data/`。
