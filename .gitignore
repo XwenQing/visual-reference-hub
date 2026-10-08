@@ -1,0 +1,25 @@
+# Local dependencies and generated state
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.log
+.DS_Store
+data/
+config/
+exports/
+
+# Credentials and login sessions
+.env*
+cookies*.json
+cookies*.txt
+*.pem
+*.key
+
+# Personal handoff and live verification reports
+HANDOFF.md
+验证结果_*.json
+
+# Editors
+.idea/
+.vscode/

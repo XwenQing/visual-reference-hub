@@ -1,0 +1,8 @@
+{
+  "brief": "咖啡品牌包装和海报参考，重点看复古配色、大字号排版，排除人物照片",
+  "sources": ["pinterest"],
+  "limit": 24,
+  "ai_mode": "api",
+  "eagle_import": true,
+  "eagle_folder_name": "参考图_咖啡品牌"
+}

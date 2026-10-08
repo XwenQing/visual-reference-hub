@@ -1,0 +1,4 @@
+interface:
+  display_name: "参考图工作台"
+  short_description: "描述需求，跨平台搜图并看图分类，保留来源，可归入 Eagle 合集"
+  default_prompt: "用 $visual-reference-hub 根据我的需求搜集参考图，分类并保留来源。"

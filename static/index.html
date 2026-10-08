@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f1">
+  <title>参考图工作台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234168b9'/%3E%3Cpath d='M7 13V7h6m6 0h6v6m0 6v6h-6m-6 0H7v-6' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="参考图工作台首页">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M5 11V5h6M17 5h6v6M23 17v6h-6M11 23H5v-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><circle cx="14" cy="14" r="3" fill="currentColor"/></svg></span>
+      <span>参考图工作台<span class="brand-en">REFERENCE DESK</span></span>
+    </a>
+    <div class="topbar-meta"><span class="local-badge"><span class="status-dot"></span>本地工作台</span><span id="ai-badge" class="ai-badge">检查 AI 连接…</span><span id="eagle-badge" class="ai-badge">检查 Eagle…</span></div>
+  </header>
+
+  <main class="workspace">
+    <aside class="brief-panel" aria-label="新建参考搜集">
+      <div class="panel-intro"><div class="eyebrow">从一个方向开始</div><h1>让灵感，有迹可循。</h1><p>说出需求，搜集并整理成一组参考。</p></div>
+      <form id="collect-form">
+        <label class="field-label" for="brief">你的设计需求 <span>必填</span></label>
+        <textarea id="brief" name="brief" rows="5" minlength="2" maxlength="5000" placeholder="例如：年轻化的国风中秋礼盒，想找柔和配色、留白排版和有趣的包装结构。用于电商活动视觉。" required></textarea>
+        <div class="form-field keywords-field"><label class="field-label" for="keywords">补充搜索词 <span>选填</span></label><input id="keywords" name="keywords" type="text" placeholder="中秋礼盒，modern chinese packaging" maxlength="1500"><p class="field-help">用逗号分隔；AI 模式会根据需求补充搜索词。</p></div>
+
+        <fieldset class="source-fieldset"><legend class="field-label">搜索来源</legend><div class="source-options">
+          <label class="source-option"><input type="checkbox" name="sources" value="pinterest" checked><span class="source-symbol pinterest">P</span><span class="source-name">Pinterest<small>视觉灵感</small></span><span class="checkmark" aria-hidden="true"></span></label>
+          <label class="source-option"><input type="checkbox" name="sources" value="huaban"><span class="source-symbol huaban">花</span><span class="source-name">花瓣<small>实验 · 下载受限</small></span><span class="checkmark" aria-hidden="true"></span></label>
+          <label class="source-option"><input type="checkbox" name="sources" value="artstation" checked><span class="source-symbol artstation">A</span><span class="source-name">ArtStation<small>概念与场景</small></span><span class="checkmark" aria-hidden="true"></span></label>
+          <label class="source-option"><input type="checkbox" name="sources" value="behance"><span class="source-symbol behance">Bē</span><span class="source-name">Behance<small>作品链接已验证</small></span><span class="checkmark" aria-hidden="true"></span></label>
+        </div></fieldset>
+
+        <details class="extra-options"><summary>补充 Behance 作品链接<span>选填</span></summary><label class="sr-only" for="source-urls">Behance 作品链接，每行一个</label><textarea id="source-urls" rows="3" placeholder="粘贴 behance.net/gallery/… 作品链接，每行一个"></textarea><p class="field-help">作品链接导入已验证；暂不支持关键词搜索。勾选 Behance 后可导入，最多 10 个链接。</p></details>
+        <details class="extra-options"><summary>Pinterest 登录文件<span>遇到登录限制时</span></summary><label class="sr-only" for="pinterest-cookies">Pinterest cookies 文件完整路径</label><input id="pinterest-cookies" type="text" placeholder="已导出的 cookies 文件完整路径" autocomplete="off"><p class="field-help">选填。仅用于本次搜集，工作台不保存登录文件内容。</p></details>
+
+        <div class="form-split"><div class="form-field"><label class="field-label" for="limit">搜集数量</label><div class="number-input"><input id="limit" type="number" min="1" max="60" value="24" required><span>张以内</span></div></div><div class="form-field"><label class="field-label" for="ai-mode">整理方式</label><select id="ai-mode"><option value="api">模型 API</option><option value="codex">本机 Codex</option><option value="none">仅搜集图片</option></select></div></div>
+        <p id="ai-help" class="field-help ai-help">通过你配置的模型 API 理解需求并分析图片。</p>
+        <details id="ai-settings" class="extra-options settings-panel">
+          <summary>配置模型 API<span id="api-config-status">检查配置…</span></summary>
+          <div class="settings-fields">
+            <label class="field-label" for="api-base-url">接口地址</label><input id="api-base-url" type="text" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off">
+            <label class="field-label" for="api-key">API key</label><input id="api-key" type="password" placeholder="留空沿用现有密钥" autocomplete="new-password" spellcheck="false"><p id="api-key-help" class="field-help">密钥保存在本机，不会进入参考集或导出文件。</p>
+            <label class="field-label" for="api-model">选择模型</label>
+            <div class="model-select-row"><select id="api-model" aria-describedby="api-models-status"><option value="">请选择模型</option><option value="__manual__">手动填写模型名称…</option></select><button id="refresh-api-models" class="button" type="button" title="从当前接口获取模型列表">获取模型</button></div>
+            <p id="api-models-status" class="model-list-status" role="status">填写接口和密钥后，可获取模型列表。</p>
+            <div id="api-model-manual-field" hidden><label class="field-label" for="api-model-manual">手动填写模型名称</label><input id="api-model-manual" type="text" placeholder="例如：支持图片输入的模型名称" autocomplete="off" spellcheck="false"></div>
+            <p class="field-help">模型列表不代表支持图片输入；请选择能看图的模型。获取列表不会调用模型推理。</p>
+            <label class="field-label" for="api-format">接口格式</label><select id="api-format"><option value="chat_completions">Chat Completions</option><option value="responses">Responses</option></select><p class="field-help">根据接口文档选择格式。</p>
+            <div class="settings-actions"><button id="save-api-settings" class="button" type="button">保存配置</button><button id="test-api-settings" class="button" type="button">测试连接</button></div>
+            <p class="field-help">保存不会请求模型；测试连接会发送少量文本。图片分析需要模型支持视觉输入。</p><p id="api-settings-message" class="settings-message" role="status" hidden></p>
+          </div>
+        </details>
+        <div class="eagle-options"><label class="toggle-option"><input id="eagle-import" type="checkbox" checked><span>搜集完成后自动导入 Eagle</span></label><div id="eagle-target-fields" class="eagle-target-fields"><label class="field-label" for="eagle-target-select">存入项目合集<button id="view-target-collection" class="text-button" type="button" hidden>查看这个合集</button></label><select id="eagle-target-select"><option value="__new__">＋ 新建项目合集</option></select><div id="eagle-new-folder-field"><label class="field-label" for="eagle-folder-name">新合集名称</label><input id="eagle-folder-name" type="text" maxlength="150" placeholder="例如：中秋礼盒视觉参考"></div><div id="eagle-subfolder-field" hidden><label class="field-label" for="eagle-subfolder-select">主题子合集 <span>选填</span></label><select id="eagle-subfolder-select"><option value="">不指定，按 AI 分类整理</option></select></div></div><p id="eagle-help" class="field-help">同一个项目可以持续追加参考。</p></div>
+        <button id="submit-button" class="button button-primary submit-button" type="submit"><span>开始搜集参考</span><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <p class="submit-note">图片与来源保存在本机，方便继续筛选。</p>
+        <div id="form-error" class="inline-error" role="alert" hidden></div>
+      </form>
+      <div class="scope-note"><span class="scope-icon" aria-hidden="true">i</span><p>暂未接入小红书、微博、X、ShotDeck 和新片场。某个来源失败时，其他来源继续搜集。</p></div>
+    </aside>
+
+    <section class="library-panel" aria-labelledby="library-title">
+      <div class="library-heading"><div><div id="library-eyebrow" class="eyebrow">按项目留住灵感</div><h2 id="library-title">Eagle 合集</h2></div><span id="library-count" class="count-pill">0 个合集</span></div>
+      <div id="connection-error" class="connection-error" role="alert" hidden></div>
+      <div class="library-navigation"><div class="view-tabs" aria-label="素材与搜集记录"><button id="view-collections" class="view-tab active" type="button" aria-pressed="true">Eagle 合集</button><button id="view-jobs" class="view-tab" type="button" aria-pressed="false">搜集记录</button></div><div class="library-navigation-actions"><button id="collection-edit-button" class="text-button" type="button" hidden>编辑合集</button><button id="collection-new-button" class="button" type="button">＋ 新建合集</button><button class="icon-button" id="refresh-button" type="button" title="刷新 Eagle 与搜集记录" aria-label="刷新 Eagle 与搜集记录"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16 6.5A6.5 6.5 0 1 0 16.3 13M16 3v4h-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>
+      <nav id="collection-breadcrumbs" class="collection-breadcrumbs" aria-label="合集位置" hidden></nav>
+      <div id="collection-description" class="collection-description" hidden></div>
+      <div id="collection-notice" class="collection-notice" role="status" hidden></div>
+      <div id="collection-grid" class="collection-grid"></div>
+      <div id="collection-materials-heading" class="collection-materials-heading" hidden><h3>合集素材</h3><span id="collection-children-label"></span></div>
+
+      <section id="job-section" class="job-section" aria-label="搜集记录" hidden>
+        <div class="job-selector-row"><label for="job-select">搜集记录</label><select id="job-select" aria-label="选择搜集记录"><option value="">还没有搜集任务</option></select></div>
+        <div id="job-progress" class="job-progress" hidden><div class="progress-heading"><span id="job-status" class="job-status"></span><button id="cancel-button" class="text-button" type="button" hidden>停止搜集</button></div><div class="progress-track" id="progress-track" role="progressbar" aria-label="搜集进度" aria-valuemin="0" aria-valuemax="100"><span id="progress-bar"></span></div><p id="progress-message"></p><div id="job-keywords" class="job-keywords"></div></div>
+        <div id="job-warnings" class="job-warnings" hidden></div>
+        <div id="job-eagle" class="job-eagle" hidden><div class="eagle-heading"><div><span class="eagle-section-label">Eagle 入库</span><span id="eagle-job-status" class="eagle-job-status"></span></div><button id="import-eagle-button" class="button eagle-import-button" type="button" disabled>导入 Eagle</button></div><p id="eagle-job-message" class="eagle-job-message"></p><div class="eagle-job-footer"><span id="eagle-job-folder" class="eagle-job-folder"></span><span id="eagle-job-counts" class="eagle-job-counts"></span><button id="eagle-open-collection" class="text-button" type="button" hidden>打开合集 ↗</button></div><details class="extra-options manual-eagle-options"><summary>指定本次导入的文件夹<span>选填</span></summary><label class="sr-only" for="manual-eagle-folder">本次手动导入的 Eagle 文件夹名称</label><input id="manual-eagle-folder" type="text" maxlength="150" placeholder="留空时使用参考集的文件夹名称"></details></div>
+      </section>
+
+      <div id="library-toolbar" class="library-toolbar" hidden><div class="search-input"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5" stroke="currentColor" stroke-width="1.5"/><path d="m12 12 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="library-search" type="search" placeholder="搜索标题、标签或参考理由" aria-label="搜索参考图片"></div><button id="favorites-button" class="button favorites-button" type="button" aria-pressed="false"><span aria-hidden="true">☆</span>已收藏<span id="favorites-count">0</span></button><div id="export-menu" class="export-menu"><button id="export-button" class="button export-button" type="button" aria-expanded="false" aria-controls="export-options" disabled><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 12v4h12v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>导出</button><div id="export-options" class="export-options" hidden><a id="zip-link" href="#">下载图片与整理清单</a><a id="manifest-link" href="#" download>下载 JSON 清单</a></div></div></div>
+      <div id="filter-row" class="filter-row" hidden><div class="filter-field"><label for="source-filter">来源</label><select id="source-filter"><option value="">全部来源</option></select></div><div class="filter-field"><label for="category-filter">分类</label><select id="category-filter"><option value="">全部分类</option></select></div><div class="filter-field"><label for="tag-filter">标签</label><select id="tag-filter"><option value="">全部标签</option></select></div><button id="reset-filters" class="text-button" type="button" hidden>清除筛选</button><span id="filtered-count" class="filtered-count"></span></div>
+
+      <div id="empty-state" class="empty-state"><div class="empty-graphic" aria-hidden="true"><div class="empty-frame empty-frame-back"></div><div class="empty-frame empty-frame-front"><svg viewBox="0 0 72 64" fill="none"><circle cx="23" cy="22" r="5"/><path d="m9 51 18-18 12 12 11-11 14 17"/></svg></div><span class="empty-plus">+</span></div><h3>你的下一组灵感，从这里开始</h3><p>输入设计需求，工作台会从选定平台搜集图片，<br>保留来源，并按需求整理成可浏览的参考集。</p><div class="empty-step-list"><span><b>01</b>描述方向</span><span><b>02</b>搜集图片</span><span><b>03</b>筛选与收藏</span></div></div>
+      <div id="image-grid" class="image-grid" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <dialog id="collection-dialog" class="collection-dialog" aria-labelledby="collection-dialog-title"><form id="collection-form"><div class="collection-dialog-heading"><h2 id="collection-dialog-title">新建合集</h2><button id="close-collection-dialog" type="button" class="icon-button" aria-label="关闭合集设置">×</button></div><p id="collection-dialog-context" class="field-help"></p><label class="field-label" for="collection-name">合集名称</label><input id="collection-name" type="text" maxlength="150" required placeholder="例如：中秋礼盒视觉参考"><label class="field-label" for="collection-description-input">描述 <span>选填</span></label><textarea id="collection-description-input" rows="3" maxlength="1500" placeholder="记录这个项目的方向或主题"></textarea><p id="collection-dialog-error" class="inline-error" role="alert" hidden></p><div class="collection-dialog-actions"><button id="cancel-collection-dialog" class="button" type="button">取消</button><button id="save-collection-button" class="button button-primary" type="submit">创建合集</button></div></form></dialog>
+
+  <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="detail-title"><button id="close-detail" type="button" class="icon-button detail-close" aria-label="关闭图片详情">×</button><div class="detail-layout"><div class="detail-image-wrap"><img id="detail-image" alt=""></div><div class="detail-info"><div id="detail-source" class="detail-source"></div><h2 id="detail-title"></h2><div id="detail-tags" class="detail-tags"></div><div class="detail-reason"><h3>为什么值得参考</h3><p id="detail-reason"></p></div><div id="detail-category-field" class="detail-category"><label for="detail-category">导出分类</label><input id="detail-category" type="text" maxlength="80"><button id="save-category" type="button" class="text-button">保存</button></div><p id="detail-job-edit-note" class="field-help" hidden>调整本次搜集记录的导出分类；合集归类请在 Eagle 中整理。</p><div id="detail-collection-category" class="detail-collection-category" hidden></div><div id="detail-palette" class="detail-palette"></div><p id="detail-meta" class="detail-meta"></p><div class="detail-actions"><button id="detail-star" class="button" type="button">☆ 收藏参考</button><a id="detail-original" class="button button-primary" href="#" target="_blank" rel="noopener noreferrer">查看原始来源 <span aria-hidden="true">↗</span></a></div><a id="detail-download" class="detail-download" href="#" download>下载这张图片</a></div></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
