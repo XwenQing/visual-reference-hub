@@ -225,3 +225,29 @@ def test_live_stdio_client_can_stop_its_owned_backend_without_leaving_a_zombie(t
                 capture_output=True, timeout=16)
 
     asyncio.run(exercise())
+
+
+def test_windows_job_object_permission_error_falls_back_to_scheduler_and_cleans_up(tmp_path, monkeypatch):
+    sequence = iter([None, 'http://127.0.0.1:8768'])
+    monkeypatch.setattr(desktop, 'discover_instance', lambda *args: next(sequence))
+    monkeypatch.setattr(desktop, 'available_port', lambda: 8768)
+    monkeypatch.setattr(desktop.sys, 'platform', 'win32', raising=False)
+    popen_calls = []
+
+    def deny_breakaway(command, **kwargs):
+        popen_calls.append((command, kwargs))
+        raise PermissionError(13, 'Access is denied')
+
+    scheduled = []
+    deleted = []
+    monkeypatch.setattr(desktop.subprocess, 'Popen', deny_breakaway)
+    monkeypatch.setattr(desktop, '_launch_via_windows_scheduler',
+                        lambda command, directory, log_path: scheduled.append((command, directory, log_path)) or 'VisualReferenceHub-Serve-test')
+    monkeypatch.setattr(desktop, '_delete_windows_scheduler_task', lambda name: deleted.append(name))
+
+    assert desktop.ensure_service(tmp_path) == 'http://127.0.0.1:8768'
+    assert len(popen_calls) == 1
+    assert popen_calls[0][1]['creationflags'] & 0x01000000
+    assert len(scheduled) == 1
+    assert '--home' in scheduled[0][0]
+    assert deleted == ['VisualReferenceHub-Serve-test']

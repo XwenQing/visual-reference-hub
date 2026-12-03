@@ -63,6 +63,15 @@ def console_python() -> Path:
     return python
 
 
+def service_python() -> Path:
+    python = console_python()
+    if sys.platform == 'win32':
+        windowless = python.with_name('pythonw.exe')
+        if windowless.is_file():
+            return windowless
+    return python
+
+
 def mcp_configuration(directory: Path, python: Path | None = None, entry: Path | None = None) -> dict:
     return {'mcpServers': {'visual-reference-hub': {
         'command': str(python or console_python()),
@@ -129,6 +138,91 @@ def available_port() -> int:
     raise RuntimeError('8766–8775 端口均被占用，请关闭旧工作台后再启动。')
 
 
+def _delete_windows_scheduler_task(task_name: str) -> None:
+    try:
+        import pythoncom
+        import win32com.client
+    except ImportError:
+        return
+    pythoncom.CoInitialize()
+    try:
+        service = win32com.client.Dispatch('Schedule.Service')
+        service.Connect()
+        service.GetFolder('\\').DeleteTask(task_name, 0)
+    except Exception:
+        pass
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def _launch_via_windows_scheduler(command: list[str], directory: Path, log_path: Path) -> str | None:
+    """Spawn the background desktop service via Task Scheduler so a parent MCP Job Object cannot kill it."""
+    try:
+        import pythoncom
+        import win32com.client
+    except ImportError:
+        return None
+    pythoncom.CoInitialize()
+    try:
+        service = win32com.client.Dispatch('Schedule.Service')
+        service.Connect()
+        folder = service.GetFolder('\\')
+        task_def = service.NewTask(0)
+        task_def.RegistrationInfo.Description = 'Visual Reference Hub local desktop service'
+        settings = task_def.Settings
+        settings.Enabled = True
+        settings.Hidden = True
+        settings.AllowDemandStart = True
+        settings.DisallowStartIfOnBatteries = False
+        settings.StopIfGoingOnBatteries = False
+        settings.ExecutionTimeLimit = 'PT0S'
+        settings.MultipleInstances = 0
+        action = task_def.Actions.Create(0)
+        exe = str(service_python())
+        action.Path = f'"{exe}"' if ' ' in exe else exe
+        action.Arguments = subprocess.list2cmdline([*command[1:], '--log', str(log_path)])
+        action.WorkingDirectory = str(directory)
+        task_name = f'VisualReferenceHub-Serve-{uuid.uuid4().hex[:12]}'
+        registered = folder.RegisterTaskDefinition(task_name, task_def, 6, '', '', 3)
+        registered.Run(None)
+        return task_name
+    except Exception as exc:
+        try:
+            with log_path.open('a', encoding='utf-8') as log:
+                log.write(f'[desktop] Windows scheduler fallback failed: {exc}\n')
+        except OSError:
+            pass
+        return None
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def _spawn_service_process(command: list[str], directory: Path, environment: dict[str, str], log_path: Path):
+    if sys.platform != 'win32':
+        with log_path.open('ab') as log:
+            child = subprocess.Popen(command, cwd=directory, env=environment,
+                stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        return child, None
+    no_window = getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000)
+    new_group = getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0x00000200)
+    breakaway = getattr(subprocess, 'CREATE_BREAKAWAY_FROM_JOB', 0x01000000)
+    try:
+        with log_path.open('ab') as log:
+            child = subprocess.Popen(command, cwd=directory, env=environment,
+                stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                creationflags=no_window | new_group | breakaway)
+        return child, None
+    except PermissionError:
+        task_name = _launch_via_windows_scheduler(command, directory, log_path)
+        if task_name:
+            return None, task_name
+    with log_path.open('ab') as log:
+        child = subprocess.Popen(command, cwd=directory, env=environment,
+            stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+            creationflags=no_window | new_group)
+    return child, None
+
+
 def ensure_service(directory: Path) -> str:
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (directory / 'start.lock').open('a+b') as startup:
@@ -147,29 +241,32 @@ def ensure_service(directory: Path) -> str:
             if existing:
                 return existing
             port = available_port()
-            command = [str(console_python()), '-B', '-X', 'utf8', str(ROOT / 'desktop.py'),
-                       '--serve', '--port', str(port), '--instance', uuid.uuid4().hex]
-            environment = {**os.environ, 'REFERENCE_HUB_HOME': str(directory)}
-            options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
             log_path = directory / 'desktop.log'
             # Keep a bounded previous log without ever logging credentials here.
             if log_path.exists() and log_path.stat().st_size > 5 * 1024 * 1024:
                 log_path.replace(directory / 'desktop.previous.log')
-            with log_path.open('ab') as log:
-                child = subprocess.Popen(command, cwd=directory, env=environment,
-                    stdin=subprocess.DEVNULL, stdout=log, stderr=log, **options)
-            deadline = time.monotonic() + 30
-            while time.monotonic() < deadline:
-                url = discover_instance(directory)
-                if url:
-                    # A stdio host may outlive its backend; reap that child so
-                    # an exited POSIX process cannot remain a zombie forever.
-                    threading.Thread(target=child.wait, name='reference-hub-reaper', daemon=True).start()
-                    return url
-                if child.poll() is not None:
-                    raise RuntimeError(f'工作台启动失败，请查看 {log_path}')
-                time.sleep(0.15)
-            raise RuntimeError(f'工作台启动超时，请查看 {log_path}')
+            command = [str(console_python()), '-B', '-X', 'utf8', str(ROOT / 'desktop.py'),
+                       '--serve', '--port', str(port), '--instance', uuid.uuid4().hex,
+                       '--home', str(directory)]
+            environment = {**os.environ, 'REFERENCE_HUB_HOME': str(directory)}
+            child, scheduled_task = _spawn_service_process(command, directory, environment, log_path)
+            try:
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline:
+                    url = discover_instance(directory)
+                    if url:
+                        if child is not None:
+                            # A stdio host may outlive its backend; reap that child so
+                            # an exited POSIX process cannot remain a zombie forever.
+                            threading.Thread(target=child.wait, name='reference-hub-reaper', daemon=True).start()
+                        return url
+                    if child is not None and child.poll() is not None:
+                        raise RuntimeError(f'工作台启动失败，请查看 {log_path}')
+                    time.sleep(0.15)
+                raise RuntimeError(f'工作台启动超时，请查看 {log_path}')
+            finally:
+                if scheduled_task:
+                    _delete_windows_scheduler_task(scheduled_task)
         finally:
             unlock_file(startup)
 
@@ -394,7 +491,11 @@ def main(argv=None) -> int:
     modes.add_argument('--huaban-browser', action='store_true', help='打开独立资料目录的花瓣 Chrome')
     parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--instance', default=None)
+    parser.add_argument('--home', default=None)
+    parser.add_argument('--log', default=None)
     args = parser.parse_args(argv)
+    if args.home:
+        os.environ['REFERENCE_HUB_HOME'] = args.home
     directory = configure_environment()
     if args.mcp_config:
         print(json.dumps(mcp_configuration(directory), ensure_ascii=False, indent=2))
@@ -405,7 +506,22 @@ def main(argv=None) -> int:
     elif args.serve:
         if not 1024 <= args.port <= 65535:
             parser.error('端口必须为 1024–65535')
-        serve(directory, args.port, args.instance or uuid.uuid4().hex)
+        log_handle = None
+        if args.log:
+            log_handle = Path(args.log).open('a', encoding='utf-8', buffering=1)
+            sys.stdout = log_handle
+            sys.stderr = log_handle
+        elif sys.stdout is None or sys.stderr is None:
+            log_handle = (directory / 'desktop.log').open('a', encoding='utf-8', buffering=1)
+            if sys.stdout is None:
+                sys.stdout = log_handle
+            if sys.stderr is None:
+                sys.stderr = log_handle
+        try:
+            serve(directory, args.port, args.instance or uuid.uuid4().hex)
+        finally:
+            if log_handle is not None:
+                log_handle.close()
     else:
         url = ensure_service(directory)
         write_json(directory / 'mcp.json', mcp_configuration(directory))
