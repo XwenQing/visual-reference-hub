@@ -76,3 +76,19 @@ def test_windows_nsis_script_uses_windows_path_separator_for_payload():
     script = (ROOT / 'desktop_installers/windows.nsi').read_text(encoding='utf-8')
     assert r'File /r "${PAYLOAD}\*"' in script
     assert 'File /r "${PAYLOAD}/*"' not in script
+
+
+def test_build_windows_passes_utf8_inputcharset_to_makensis(tmp_path, monkeypatch):
+    build = builder()
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured['command'] = [str(part) for part in command]
+
+    monkeypatch.setattr(build, 'run', fake_run)
+    build.build_windows(tmp_path / 'stage', tmp_path / 'dist', '/usr/bin/makensis')
+    cmd = captured['command']
+    assert '-INPUTCHARSET' in cmd
+    idx = cmd.index('-INPUTCHARSET')
+    assert cmd[idx + 1] == 'UTF8'
+    assert idx < len(cmd) - 1

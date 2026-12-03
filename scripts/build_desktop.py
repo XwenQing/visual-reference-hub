@@ -168,7 +168,7 @@ def build_windows(stage: Path, output: Path, makensis: str) -> Path:
     compiler = Path(makensis).resolve()
     if (compiler.parent / 'Stubs').is_dir():
         environment['NSISDIR'] = str(compiler.parent)
-    run([makensis, '-V2', '-NOCD', f'-DPAYLOAD={stage / "payload"}',
+    run([makensis, '-V2', '-NOCD', '-INPUTCHARSET', 'UTF8', f'-DPAYLOAD={stage / "payload"}',
          f'-DOUTPUT={artifact}', f'-DAPP_VERSION={VERSION}', ROOT / 'desktop_installers/windows.nsi'], env=environment)
     return artifact
 
