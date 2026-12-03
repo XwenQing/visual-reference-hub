@@ -13,7 +13,7 @@ else
     echo '目标目录已存在且不是本项目 Git 仓库，请另设 REFERENCE_HUB_INSTALL_DIR。' >&2
     exit 1
   fi
-  git clone --branch main -- "$desk_repo" "$desk_install_dir"
+  git clone --depth 1 --branch main -- "$desk_repo" "$desk_install_dir"
 fi
 cd -- "$desk_install_dir"
 if [[ ! -x .venv/bin/python ]]; then
@@ -28,10 +28,14 @@ if [[ ! -x .venv/bin/python ]]; then
   fi
 fi
 .venv/bin/python -c 'import sys; assert sys.version_info[:2] == (3, 12), "需要 Python 3.12"'
+desk_index="${REFERENCE_HUB_PIP_INDEX:-${UV_DEFAULT_INDEX:-https://pypi.tuna.tsinghua.edu.cn/simple}}"
+export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-60}"
 if command -v uv >/dev/null; then
-  uv pip install --python .venv/bin/python -r requirements.txt -r requirements-mcp.txt
+  uv pip install --python .venv/bin/python --native-tls --default-index "$desk_index" -r requirements.txt -r requirements-mcp.txt \
+    || uv pip install --python .venv/bin/python --native-tls -r requirements.txt -r requirements-mcp.txt
 else
-  .venv/bin/python -m pip install -r requirements.txt -r requirements-mcp.txt
+  .venv/bin/python -m pip install --timeout 60 -i "$desk_index" -r requirements.txt -r requirements-mcp.txt \
+    || .venv/bin/python -m pip install --timeout 60 -r requirements.txt -r requirements-mcp.txt
 fi
 .venv/bin/python scripts/setup_codex.py
-open 'http://127.0.0.1:8766/'
+open 'http://127.0.0.1:8766/' || true

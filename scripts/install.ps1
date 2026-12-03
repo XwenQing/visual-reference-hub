@@ -16,7 +16,7 @@ if (Test-Path (Join-Path $deskInstallDir '.git')) {
     Invoke-DeskCommand git @('-C', $deskInstallDir, 'pull', '--ff-only', 'origin', 'main')
 } else {
     if (Test-Path $deskInstallDir) { throw 'Destination exists. Set REFERENCE_HUB_INSTALL_DIR to a new directory.' }
-    Invoke-DeskCommand git @('clone', '--branch', 'main', '--', $deskRepo, $deskInstallDir)
+    Invoke-DeskCommand git @('clone', '--depth', '1', '--branch', 'main', '--', $deskRepo, $deskInstallDir)
 }
 Push-Location -LiteralPath $deskInstallDir
 try {
@@ -32,12 +32,20 @@ try {
         } else { throw 'Install Python 3.12 or uv, then run this installer again.' }
     }
     Invoke-DeskCommand $deskPython @('-c', 'import sys; assert sys.version_info[:2] == (3, 12)')
+    $deskIndex = if ($env:REFERENCE_HUB_PIP_INDEX) { $env:REFERENCE_HUB_PIP_INDEX } elseif ($env:UV_DEFAULT_INDEX) { $env:UV_DEFAULT_INDEX } else { 'https://pypi.tuna.tsinghua.edu.cn/simple' }
+    $env:UV_HTTP_TIMEOUT = if ($env:UV_HTTP_TIMEOUT) { $env:UV_HTTP_TIMEOUT } else { '60' }
     if (Get-Command uv -ErrorAction SilentlyContinue) {
-        Invoke-DeskCommand uv @('pip', 'install', '--python', $deskPython, '-r', 'requirements.txt', '-r', 'requirements-mcp.txt')
+        & uv pip install --python $deskPython --native-tls --default-index $deskIndex -r requirements.txt -r requirements-mcp.txt
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-DeskCommand uv @('pip', 'install', '--python', $deskPython, '--native-tls', '-r', 'requirements.txt', '-r', 'requirements-mcp.txt')
+        }
     } else {
-        Invoke-DeskCommand $deskPython @('-m', 'pip', 'install', '-r', 'requirements.txt', '-r', 'requirements-mcp.txt')
+        & $deskPython -m pip install --timeout 60 -i $deskIndex -r requirements.txt -r requirements-mcp.txt
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-DeskCommand $deskPython @('-m', 'pip', 'install', '--timeout', '60', '-r', 'requirements.txt', '-r', 'requirements-mcp.txt')
+        }
     }
     $env:PYTHONUTF8 = '1'
     Invoke-DeskCommand $deskPython @('scripts/setup_codex.py')
-    Start-Process 'http://127.0.0.1:8766/'
+    try { Start-Process 'http://127.0.0.1:8766/' } catch {}
 } finally { Pop-Location }
