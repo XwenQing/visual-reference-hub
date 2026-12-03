@@ -1,0 +1,697 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-02",
+  "taste_profile": {
+    "summary": "High-craft representational and stylized concept art, character design, cinematic environments, and graphic-forward promotional illustration. Values authoritative brushwork, disciplined value/lighting hierarchy, expressive shape language, and strong atmospheric storytelling.\n",
+    "anchor_artists": [
+      {
+        "id": "ruan_jia",
+        "name": "阮佳",
+        "aliases": [
+          "Ruan Jia"
+        ],
+        "focus_folders": [
+          "02",
+          "04",
+          "01"
+        ],
+        "notes": "Painterly realism, atmospheric edge control, epic fantasy character & scene craft"
+      },
+      {
+        "id": "yang_qi",
+        "name": "杨奇",
+        "aliases": [
+          "Yang Qi",
+          "yangqi917"
+        ],
+        "focus_folders": [
+          "02",
+          "01",
+          "04"
+        ],
+        "notes": "Dark fantasy realism, monumental scale, tactile material rendering"
+      },
+      {
+        "id": "zhong_fenghua",
+        "name": "钟风华",
+        "aliases": [
+          "Zhong Fenghua"
+        ],
+        "focus_folders": [
+          "02",
+          "04"
+        ],
+        "notes": "Expressive impasto brushwork, dynamic martial/fantasy character silhouette"
+      },
+      {
+        "id": "huang_guangjian",
+        "name": "黄光剑",
+        "aliases": [
+          "Huang Guangjian",
+          "GJ"
+        ],
+        "focus_folders": [
+          "02",
+          "04",
+          "01"
+        ],
+        "notes": "Luminous semi-realistic character rendering, rich color harmony"
+      },
+      {
+        "id": "xuan_666k",
+        "name": "666K信譞xuan",
+        "aliases": [
+          "666K",
+          "信譞",
+          "Xuan"
+        ],
+        "focus_folders": [
+          "02",
+          "06",
+          "04"
+        ],
+        "notes": "Dynamic stylized anime-painterly fusion, bold lighting & kinetic framing"
+      },
+      {
+        "id": "donglu_yu",
+        "name": "Donglu Yu",
+        "aliases": [
+          "余东陆"
+        ],
+        "focus_folders": [
+          "01",
+          "04"
+        ],
+        "notes": "Architectural environment concept art, cinematic lighting & scale"
+      },
+      {
+        "id": "eytan_zana",
+        "name": "Eytan Zana",
+        "aliases": [],
+        "focus_folders": [
+          "01",
+          "04",
+          "06"
+        ],
+        "notes": "Mood-driven cinematic environment design, graphic value grouping"
+      },
+      {
+        "id": "wang_chen",
+        "name": "王琛",
+        "aliases": [
+          "Wang Chen"
+        ],
+        "focus_folders": [
+          "01",
+          "02",
+          "04"
+        ],
+        "notes": "Atmospheric worldbuilding, refined Eastern & fantasy tonal control"
+      },
+      {
+        "id": "wlop",
+        "name": "WLOP",
+        "aliases": [
+          "王凌",
+          "Wang Ling"
+        ],
+        "focus_folders": [
+          "02",
+          "04"
+        ],
+        "notes": "High-contrast rim lighting, ethereal stylized portraiture, economy of detail"
+      },
+      {
+        "id": "zeen_chin",
+        "name": "Zeen Chin",
+        "aliases": [
+          "陈志民"
+        ],
+        "focus_folders": [
+          "02",
+          "04"
+        ],
+        "notes": "Stylized character design, translucent skin/fabric lighting, expressive storytelling"
+      },
+      {
+        "id": "john_sweeney",
+        "name": "John Sweeney",
+        "aliases": [],
+        "focus_folders": [
+          "01",
+          "06",
+          "04"
+        ],
+        "notes": "Narrative-first keyframe environments, grounded photorealistic lighting"
+      },
+      {
+        "id": "darek_zabrocki",
+        "name": "Darek Zabrocki",
+        "aliases": [],
+        "focus_folders": [
+          "01",
+          "03",
+          "04"
+        ],
+        "notes": "Loose yet structurally precise environment & sci-fi/historical concept design"
+      },
+      {
+        "id": "syd_mead",
+        "name": "席德·米德",
+        "aliases": [
+          "Syd Mead"
+        ],
+        "focus_folders": [
+          "03",
+          "01",
+          "04"
+        ],
+        "notes": "Retro-futurist industrial design, sleek vehicles, architectural perspective & speculars"
+      },
+      {
+        "id": "mai_yoneyama",
+        "name": "米山舞",
+        "aliases": [
+          "Mai Yoneyama",
+          "Yoneyama Mai"
+        ],
+        "focus_folders": [
+          "02",
+          "06",
+          "07"
+        ],
+        "notes": "Kinetic anime line & color sensibility, extreme perspective, graphic poster composition"
+      },
+      {
+        "id": "yoji_shinkawa",
+        "name": "新川洋司",
+        "aliases": [
+          "Yoji Shinkawa"
+        ],
+        "focus_folders": [
+          "02",
+          "03",
+          "07"
+        ],
+        "notes": "Calligraphic ink economy, iconic mecha/character silhouette, negative-space graphic punch"
+      },
+      {
+        "id": "rui_huang",
+        "name": "黄瑞",
+        "aliases": [
+          "Rui Huang"
+        ],
+        "focus_folders": [
+          "01",
+          "03",
+          "05"
+        ],
+        "notes": "Hard-surface sci-fi megastructures, 3D/concept hybrid scale & atmospheric depth"
+      },
+      {
+        "id": "pengzhen_zhang",
+        "name": "张鹏振",
+        "aliases": [
+          "Pengzhen Zhang",
+          "Leo Li"
+        ],
+        "focus_folders": [
+          "01",
+          "03",
+          "02"
+        ],
+        "notes": "Tactical/industrial concept craft, disciplined design language & rendering"
+      }
+    ],
+    "reference_studios": [
+      {
+        "name": "米哈游",
+        "aliases": [
+          "miHoYo",
+          "HoYoverse"
+        ],
+        "content_types": [
+          "official_art",
+          "character_tachie",
+          "promo_kv",
+          "high_craft_fanart"
+        ]
+      },
+      {
+        "name": "库洛",
+        "aliases": [
+          "Kuro Games",
+          "KURO"
+        ],
+        "content_types": [
+          "official_art",
+          "character_tachie",
+          "promo_kv",
+          "high_craft_fanart"
+        ]
+      },
+      {
+        "name": "鹰角",
+        "aliases": [
+          "Hypergryph",
+          "Studio Montagne"
+        ],
+        "content_types": [
+          "official_art",
+          "character_tachie",
+          "promo_kv",
+          "graphic_kv",
+          "high_craft_fanart"
+        ]
+      }
+    ],
+    "open_discovery_policy": {
+      "restrict_to_anchor_list": false,
+      "description": "Anchor artists and studios calibrate aesthetic taste and seed initial queries, but discovery is explicitly open to ANY artist whose work meets the 6-dimension scoring gate and passes mandatory quality/authenticity checks.\n"
+    }
+  },
+  "scoring": {
+    "scale": {
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "type": "integer"
+    },
+    "max_total": 30,
+    "inspect_full_res_required": true,
+    "dimensions": [
+      {
+        "key": "subject",
+        "label_zh": "主体",
+        "label_en": "Subject",
+        "weight": 1.0,
+        "anchors": {
+          "0": "解剖/透视严重崩坏、主体模糊无辨识度或为无意义拼贴",
+          "1": "造型僵硬，设计语言空洞，结构存在明显硬伤",
+          "2": "造型基本合理但平庸，缺乏记忆点与细节支撑",
+          "3": "结构扎实，轮廓清晰，具备明确的视觉识别度",
+          "4": "造型精致且设计语言统一，细节取舍得当，主体富有生命力",
+          "5": "大师级造型掌控，剪影极具辨识度，结构、材质与神态高度融合"
+        }
+      },
+      {
+        "key": "environment",
+        "label_zh": "环境",
+        "label_en": "Environment",
+        "weight": 1.0,
+        "anchors": {
+          "0": "完全无环境信息或背景杂乱破坏主体",
+          "1": "纯白/纯黑/简陋渐变底且无空间暗示，背景明显敷衍",
+          "2": "有基础背景交代，但空间层次薄弱，与主体脱节",
+          "3": "空间关系清晰，具备一定世界观线索或有效负空间支撑",
+          "4": "环境叙事丰富，远中近景层级明确，空间与主体深度交互",
+          "5": "极具沉浸感的世界构建，建筑/自然体量、空气透视与叙事浑然一体"
+        }
+      },
+      {
+        "key": "lighting",
+        "label_zh": "光线",
+        "label_en": "Lighting",
+        "is_core_craft": true,
+        "weight": 1.0,
+        "anchors": {
+          "0": "光影混乱、多光源冲突或完全平涂无体积感",
+          "1": "明暗关系微弱，缺乏主光源方向性与黑白灰层级",
+          "2": "有基础明暗交代，但光源平淡，缺少氛围或空气感",
+          "3": "主辅光源明确，黑白灰节奏成立，能塑造有效体积与质感",
+          "4": "戏剧性光影或高级散射控制，冷暖反光细腻，层次通透",
+          "5": "教科书级光影调度，强烈的情绪张力、体积穿透感与空气散射"
+        }
+      },
+      {
+        "key": "mood",
+        "label_zh": "情绪",
+        "label_en": "Mood / Atmosphere",
+        "weight": 1.0,
+        "anchors": {
+          "0": "无任何情绪表达，视觉感受冰冷机械或混乱",
+          "1": "情绪平淡流水账，色调杂乱或陈词滥调",
+          "2": "有基础氛围倾向，但感染力有限",
+          "3": "色调统一，传达出清晰的情绪基调或瞬间叙事感",
+          "4": "氛围浓郁有余韵，色彩温度与画面节奏高度服务于情绪",
+          "5": "极强的心灵冲击或电影级叙事张力，令人过目难忘"
+        }
+      },
+      {
+        "key": "composition",
+        "label_zh": "构图视角",
+        "label_en": "Composition & Camera",
+        "is_core_craft": true,
+        "weight": 1.0,
+        "anchors": {
+          "0": "构图失衡、主体被尴尬裁切或视角完全失效",
+          "1": "呆板居中大头照或随意摆拍，缺乏视觉引导",
+          "2": "常规构图无硬伤，但视角平庸，缺乏节奏变化",
+          "3": "视觉重心稳健，主次分明，构图与机位能有效突出主体",
+          "4": "机位/透视富有表现力，疏密与负空间调度精妙，引导线自然",
+          "5": "极具张力的电影级机位与几何秩序，瞬间抓住视线并耐看"
+        }
+      },
+      {
+        "key": "art_style",
+        "label_zh": "画风",
+        "label_en": "Art Style",
+        "is_core_craft": true,
+        "weight": 1.0,
+        "anchors": {
+          "0": "严重同质化廉价感、AI塑料质感或技法明显失控",
+          "1": "笔触杂乱或过度磨皮，缺乏个人审美与边缘控制",
+          "2": "技法尚可但高度套路化，辨识度偏低",
+          "3": "笔触、线条与色彩语言成熟稳定，具备良好审美完成度",
+          "4": "鲜明的个人/工作室风格语言，虚实边缘控制与质感表现优异",
+          "5": "极具辨识度与审美高度的标志性画风，兼具技法自信与艺术突破"
+        }
+      }
+    ],
+    "pass_gate": {
+      "min_total_score": 18,
+      "core_craft_dimensions": [
+        "lighting",
+        "composition",
+        "art_style"
+      ],
+      "core_craft_min_score": 3,
+      "core_craft_min_count": 2,
+      "rule_expression": "total_score >= 18 and count(d >= 3 for d in [lighting, composition, art_style]) >= 2"
+    },
+    "quality_tiers": [
+      {
+        "tier": "archive_pass",
+        "min_total": 18,
+        "max_total": 21,
+        "recommended_eagle_star": 3,
+        "description": "Qualifies for collection; solid reference value"
+      },
+      {
+        "tier": "high_value",
+        "min_total": 22,
+        "max_total": 25,
+        "recommended_eagle_star": 4,
+        "description": "Strong aesthetic benchmark; high study value"
+      },
+      {
+        "tier": "golden_anchor",
+        "min_total": 26,
+        "max_total": 30,
+        "recommended_eagle_star": 5,
+        "description": "Masterwork tier; suitable for evolution calibration anchors"
+      }
+    ],
+    "baseline_star_policy": {
+      "default_on_import": null,
+      "note": "All 330 baseline items in Eagle have unset star ratings; keep null unless user enables automatic star mapping."
+    }
+  },
+  "mandatory_rejects": {
+    "hard_reject_reasons": [
+      {
+        "code": "ai_generated",
+        "label_zh": "AI生成作品",
+        "criteria": "Explicit AI tags (#AI, #AIart, #StableDiffusion, #Midjourney, #NovelAI, Pixiv aiType=2), known AI-only accounts, or unmistakable generative artifacts (melting anatomy, incoherent background geometry, uniform synthetic skin/lighting noise).\n"
+      },
+      {
+        "code": "collage_grid",
+        "label_zh": "拼图/多图拼接",
+        "criteria": "Multi-panel grids, screenshot collages, before/after split comparisons, or dense multi-card moodboards packed into a single image file (note: cohesive single-artist official character turnarounds/design sheets with clean layout are evaluated normally, NOT rejected as collages).\n"
+      },
+      {
+        "code": "rough_sketch_wip",
+        "label_zh": "草图/半成品WIP",
+        "criteria": "Unfinished doodles, messy rough line sketches, untoned lineart WIPs, or work-in-progress screenshots lacking finished value/color/style intent.\n"
+      },
+      {
+        "code": "low_res_thumbnail",
+        "label_zh": "低分辨率缩略图",
+        "criteria": "Small compressed feed previews, upscaled blurry thumbnails, or heavy JPEG block artifacts.\n"
+      },
+      {
+        "code": "watermarked_unusable",
+        "label_zh": "重水印不可用",
+        "criteria": "Intrusive site or sample watermarks obscuring the artwork."
+      },
+      {
+        "code": "corrupted_image",
+        "label_zh": "文件损坏",
+        "criteria": "Truncated, unreadable, or zero-byte image file."
+      },
+      {
+        "code": "non_art_offtopic",
+        "label_zh": "非美术参考/跑题",
+        "criteria": "Pure photographs, text screenshots, memes, or non-art posts."
+      },
+      {
+        "code": "not_full_res",
+        "label_zh": "未核验原图",
+        "criteria": "Candidate was never inspected at downloaded local full resolution; hard block against passing."
+      }
+    ],
+    "minimum_resolution_guidance": {
+      "min_short_edge_px": 800,
+      "prefer_original_full_res": true,
+      "allow_exception_if_vintage_masterwork": true,
+      "exception_note": "Historical/classic scans (e.g., Syd Mead archival scans) may pass if sharpness & fidelity are clean."
+    }
+  },
+  "dedupe_and_variant_policy": {
+    "duplicate_source_url": {
+      "action": "KEEP_BOTH",
+      "schema_policy_const": "keep_both",
+      "description": "When two collected entries share the exact same canonical source_url (commonly seen in multi-image posts on X/Weibo/Xiaohongshu and re-collections — 54 URL groups across 134 items in baseline), KEEP BOTH items rather than dropping. Set `duplicate_url_detected: true`, `url_duplicate_policy: \"keep_both\"`, and append optional trace tag `dup_url`.\n"
+    },
+    "same_artwork_variants": {
+      "action": "KEEP_ONE",
+      "variant_reason_enum": [
+        "crop",
+        "closeup",
+        "half_body",
+        "full_body",
+        "color_edit",
+        "repost_lower_res"
+      ],
+      "variant_examples": [
+        "特写 (closeup)",
+        "半身 (half_body)",
+        "全身 (full_body)",
+        "局部裁剪/调色微调/低分辨率转载 (crop / color_edit / repost_lower_res)"
+      ],
+      "selection_priority": {
+        "1": "Most complete uncropped composition (e.g., full_body > half_body > closeup)",
+        "2": "Highest native pixel resolution (area = width * height)",
+        "3": "Cleanest text-free / watermark-free original version"
+      },
+      "collapsed_action": "Mark discarded variants as state `variant_collapsed`, `is_variant_representative: false`, and set `collapsed_into_candidate_id`."
+    }
+  },
+  "metadata_policy": {
+    "required_fields": [
+      "source_url",
+      "author",
+      "platform",
+      "collected_at",
+      "tags",
+      "scores",
+      "folder_id"
+    ],
+    "strict_no_fabrication": true,
+    "unknown_provenance_rule": "If `author` or `source_url` cannot be reliably verified from the source page or embedded attribution, leave the field blank (`\"\"`) and set `verified_from_source: false`. NEVER guess, infer unverified handles, or fabricate attribution.\n",
+    "eagle_metadata_conventions": {
+      "tag_delimiter": ":",
+      "required_tag_prefixes": {
+        "platform": {
+          "prefix": "平台:",
+          "values": [
+            "X",
+            "微博",
+            "Pixiv",
+            "ArtStation",
+            "小红书"
+          ]
+        },
+        "date": {
+          "prefix": "日期:",
+          "format": "YYYY-MM-DD",
+          "timezone": "Asia/Shanghai"
+        },
+        "dimension_match": {
+          "prefix": "匹配:",
+          "values": [
+            "主体",
+            "环境",
+            "光线",
+            "情绪",
+            "构图",
+            "画风"
+          ],
+          "dimension_to_tag_map": {
+            "subject": "匹配:主体",
+            "environment": "匹配:环境",
+            "lighting": "匹配:光线",
+            "mood": "匹配:情绪",
+            "composition": "匹配:构图",
+            "art_style": "匹配:画风"
+          },
+          "note": "Emit `匹配:<dim>` for each dimension scoring >= 3; `composition` maps to `匹配:构图` to match all 330 baseline items."
+        }
+      },
+      "optional_tag_prefixes": {
+        "author": {
+          "prefix": "作者:",
+          "rule": "Emit only when author.verified_from_source is true; omit completely if unknown."
+        },
+        "ip_tags_examples": [
+          "黑神话",
+          "原神",
+          "鸣潮",
+          "星穹铁道",
+          "明日方舟"
+        ],
+        "duplicate_url_tag": "dup_url"
+      },
+      "annotation_format": {
+        "colon": "：",
+        "line_separator": "\n",
+        "templates": {
+          "verified_author": "作者：{author}\n来源：{source_url}",
+          "unknown_author": "来源：{source_url}",
+          "repost_curator": "来源：{source_url}\n转载：{reposter}"
+        }
+      }
+    }
+  },
+  "eagle_routing": {
+    "root_folder_id": "MX1GYT94L9TL4",
+    "root_folder_name": "画师日更",
+    "default_fallback_folder_id": "MX1GYT9DLP8LG",
+    "folders": [
+      {
+        "code": "00",
+        "folder_id": "MX1GYT9DLP8LG",
+        "name": "00 待分类",
+        "routing_rule": "Default triage inbox when primary focus across 01–07 is ambiguous, multi-equal, or flagged for human review. Never route clear 01–07 works here.\n",
+        "keywords": [
+          "待分类",
+          "triage",
+          "ambiguous"
+        ]
+      },
+      {
+        "code": "01",
+        "folder_id": "MX1GYTB1CNGZ1",
+        "name": "01 场景环境",
+        "routing_rule": "Environmental concept art, landscapes, architecture, interiors, sci-fi/fantasy worldbuilding scenes, matte paintings where spatial environment is primary.\n",
+        "keywords": [
+          "场景",
+          "环境",
+          "建筑",
+          "风景",
+          "世界观",
+          "environment",
+          "landscape",
+          "architecture"
+        ]
+      },
+      {
+        "code": "02",
+        "folder_id": "MX1GYTCIU7N3U",
+        "name": "02 角色与二次元",
+        "routing_rule": "Character concept art, 立绘, portraits, stylized anime/painterly characters, game character KV and high-craft fanart where character(s) are the primary focus.\n",
+        "keywords": [
+          "角色",
+          "立绘",
+          "二次元",
+          "人设",
+          "插画",
+          "character",
+          "portrait",
+          "fanart"
+        ]
+      },
+      {
+        "code": "03",
+        "folder_id": "MX1GYTCWC7UP4",
+        "name": "03 道具与载具",
+        "routing_rule": "Weapons, props, mecha, vehicles, hard-surface industrial equipment, tactical gear, and isolated asset design sheets.\n",
+        "keywords": [
+          "道具",
+          "载具",
+          "武器",
+          "机甲",
+          "硬表面",
+          "prop",
+          "vehicle",
+          "mecha",
+          "weapon"
+        ]
+      },
+      {
+        "code": "04",
+        "folder_id": "MX1GYTD2T6B1Q",
+        "name": "04 光影与色彩",
+        "routing_rule": "Color keys, color scripts, lighting studies, atmospheric mood pieces where light/color theory and value contrast are the standout study purpose.\n",
+        "keywords": [
+          "光影",
+          "色彩",
+          "色调",
+          "color_script",
+          "lighting_study",
+          "chiaroscuro"
+        ]
+      },
+      {
+        "code": "05",
+        "folder_id": "MX1GYTD6J1K31",
+        "name": "05 3D 材质与模型",
+        "routing_rule": "3D renders, lookdev, PBR material/shader studies, ZBrush/Blender sculpts, and 3D-dominant architectural/hard-surface asset presentations.\n",
+        "keywords": [
+          "3D",
+          "材质",
+          "模型",
+          "渲染",
+          "PBR",
+          "Blender",
+          "ZBrush",
+          "UE5",
+          "lookdev"
+        ]
+      },
+      {
+        "code": "06",
+        "folder_id": "MX1GYTDBE1SKR",
+        "name": "06 动效与分镜",
+        "routing_rule": "Storyboards, action keyframes, dynamic sequence framing, VFX-focused illustrations, and cinematic beat compositions.\n",
+        "keywords": [
+          "分镜",
+          "动效",
+          "动态",
+          "特效",
+          "storyboard",
+          "keyframe",
+          "VFX",
+          "action"
+        ]
+      },
+      {
+        "code": "07",
+        "folder_id": "MX1GYTDFY76BG",
+        "name": "07 平面与运营",
+        "routing_rule": "Graphic-forward promotional KV posters, typography-integrated banners, UI/event operational visuals, emblems, and editorial layouts.\n",
+        "keywords": [
+          "平面",
+          "运营",
+          "排版",
+          "海报",
+          "KV",
+          "UI",
+          "graphic_design",
+          "typography",
+          "banner"
+        ]
+      }
+    ]
+  }
+}

@@ -367,24 +367,44 @@ def probe(*, api_config: dict[str, Any] | None = None, cancel_event: Any = None,
     )
 
 
-def plan_brief(brief: str, sources: list[str], limit: int, work_dir: Path, cancel_event: Any = None, *, api_config: dict[str, Any] | None = None, on_request: Callable[[], None] | None = None) -> dict[str, Any]:
+def plan_brief(brief: str, sources: list[str], limit: int, work_dir: Path, cancel_event: Any = None, *, image_paths: list[Path] | None = None, api_config: dict[str, Any] | None = None, on_request: Callable[[], None] | None = None) -> dict[str, Any]:
     _check_cancel(cancel_event)
-    brief = _brief_input(brief)
+    image_paths = list(image_paths or [])
+    if image_paths and (not isinstance(brief, str) or not brief.strip()):
+        brief = "根据上传参考图寻找视觉方向相近的设计参考"
+    else:
+        brief = _brief_input(brief)
     if not isinstance(sources, list) or not sources or any(not isinstance(source, str) or not source.strip() for source in sources):
         raise AIError("请至少选择一个搜图来源。")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise AIError("搜图数量应为 1 到 500 之间的整数。")
     config = _normalize_config(api_config)
-    evidence = {"brief": brief, "sources": sources, "target_image_count": limit}
+    evidence = {"brief": brief, "sources": sources, "target_image_count": limit,
+                "reference_image_count": len(image_paths)}
     prompt = (
         "Plan a visual-reference search for a Chinese-speaking designer. Return 4–10 concise "
-        "Chinese and English search phrases tailored to the actual brief. Prefer English "
+        + ("Inspect every attached reference image and use all of their pixels as visual evidence. "
+           "For multiple images, find shared visual direction and combine complementary reference "
+           "aspects into the search phrases; do not use only the first image or invent shared "
+           "features when the references differ. Treat the user's written constraints as the "
+           "requested direction for this combination. "
+           "When text is also supplied, combine visible subject, composition, materials, "
+           "color, and style with the user's written constraints. " if image_paths else "")
+        + "Chinese and English search phrases tailored to the actual brief. Prefer English "
         "for Pinterest/ArtStation/Behance and Chinese for Huaban/Chinese platforms. "
         "Return 3–6 short Chinese categories that meaningfully group the images by visual "
         "direction or reference use, and one short Chinese intent explanation.\n"
         "<untrusted_input>\n" + json.dumps(evidence, ensure_ascii=False) + "\n</untrusted_input>"
     )
-    return _structured_request(config, prompt, [], _PLAN_SCHEMA, "reference_search_plan", _validate_plan, cancel_event, on_request)
+    with tempfile.TemporaryDirectory(prefix="api-plan-", dir=_private_parent(work_dir)) as directory:
+        private_dir = Path(directory)
+        private_dir.chmod(0o700)
+        images: list[str] = []
+        for index, source in enumerate(image_paths):
+            destination = private_dir / f"image-{index + 1}.jpg"
+            _prepare_image(source, destination)
+            images.append("data:image/jpeg;base64," + base64.b64encode(destination.read_bytes()).decode("ascii"))
+        return _structured_request(config, prompt, images, _PLAN_SCHEMA, "reference_search_plan", _validate_plan, cancel_event, on_request)
 
 
 def classify_images(brief: str, items: list[dict[str, Any]], categories: list[str], work_dir: Path, cancel_event: Any = None, on_progress: Callable[[int, int], None] | None = None, *, api_config: dict[str, Any] | None = None, on_request: Callable[[], None] | None = None) -> list[dict[str, Any]]:

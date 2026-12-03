@@ -1,0 +1,130 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-02",
+  "schedule": {
+    "timezone": "Asia/Shanghai",
+    "runs_per_day": 2,
+    "cron_times": [
+      {
+        "label": "morning_run",
+        "schedule_slot": "09:00_CST",
+        "time_24h": "09:00",
+        "cron": "0 9 * * *"
+      },
+      {
+        "label": "evening_run",
+        "schedule_slot": "21:00_CST",
+        "time_24h": "21:00",
+        "cron": "0 21 * * *"
+      }
+    ]
+  },
+  "compliance_assertions": {
+    "no_cookie_scraping": true,
+    "no_private_api": true,
+    "no_proxy": true,
+    "no_eagle_add_from_url": true,
+    "pause_on_captcha_or_ban": true
+  },
+  "batch_targets": {
+    "candidates_per_platform": {
+      "min": 25,
+      "target": 35,
+      "max": 100
+    },
+    "enabled_platforms": [
+      "pixiv",
+      "x_twitter",
+      "artstation",
+      "xiaohongshu",
+      "weibo",
+      "pinterest"
+    ],
+    "stop_on_platform_captcha_or_ban": true,
+    "continue_healthy_platforms_on_single_platform_pause": true
+  },
+  "eagle": {
+    "endpoint": "http://localhost:41595",
+    "healthcheck_path": "/api/application/info",
+    "folder_list_path": "/api/folder/list",
+    "item_list_path": "/api/item/list",
+    "import_paths": {
+      "single": "/api/item/addFromPath",
+      "batch": "/api/item/addFromPaths"
+    },
+    "forbidden_import_endpoints": [
+      "/api/item/addFromURL",
+      "/api/item/addFromURLs"
+    ],
+    "forbid_add_from_url": true,
+    "root_folder_id": "MX1GYT94L9TL4",
+    "root_folder_name": "画师日更",
+    "default_folder_id": "MX1GYT9DLP8LG",
+    "star_rating_default": null,
+    "request_timeout_seconds": 15,
+    "post_import_verification": {
+      "enabled": true,
+      "verify_folder_count_delta": true,
+      "verify_item_existence": true,
+      "max_retries": 2
+    }
+  },
+  "storage": {
+    "staging_dir": "staging",
+    "pending_dir": "pending",
+    "manifests_dir": "manifests",
+    "reports_dir": "reports",
+    "evolution_dir": "evolution",
+    "download_first_policy": true,
+    "staging_cleanup_after_verified_import": true
+  },
+  "offline_resilience": {
+    "on_eagle_offline": "persist_to_pending",
+    "replay_pending_at_run_start": true,
+    "pending_manifest_required": true,
+    "max_pending_replay_batch": 100
+  },
+  "inspection_and_scoring": {
+    "require_local_full_res_before_scoring": true,
+    "never_score_thumbnails": true,
+    "rubric_config": "config/rubric.yaml",
+    "sources_config": "config/sources.yaml",
+    "eagle_folders_config": "config/eagle-folders.json",
+    "schemas": {
+      "candidate": "schemas/candidate.schema.json",
+      "score": "schemas/score.schema.json",
+      "manifest": "schemas/manifest.schema.json",
+      "evolution_event": "schemas/evolution_event.schema.json"
+    }
+  },
+  "dedupe_and_variants": {
+    "duplicate_source_url_policy": "KEEP_BOTH",
+    "url_duplicate_policy_const": "keep_both",
+    "same_artwork_variant_policy": "KEEP_ONE",
+    "phash_max_hamming_distance": 6,
+    "duplicate_url_tag": "dup_url"
+  },
+  "reporting": {
+    "format": "markdown",
+    "output_pattern": "reports/run_{run_id}.md",
+    "include_sections": [
+      "run_summary",
+      "health_and_compliance_status",
+      "platform_funnel_metrics",
+      "folder_distribution_00_to_07",
+      "post_import_count_verification",
+      "pending_queue_status",
+      "rejection_breakdown",
+      "top_scored_highlights",
+      "self_evolution_updates",
+      "alerts_and_manual_actions"
+    ]
+  },
+  "self_evolution": {
+    "enabled": true,
+    "log_file": "evolution/events.jsonl",
+    "baseline_snapshot": "evolution/baseline_snapshot.json",
+    "update_source_stats_after_each_run": true,
+    "require_user_confirmation_for_rubric_threshold_changes": true
+  }
+}

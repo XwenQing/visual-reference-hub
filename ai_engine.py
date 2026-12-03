@@ -8,6 +8,7 @@ never supplies guessed classifications in place of visual analysis.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -15,10 +16,14 @@ import re
 import shutil
 import signal
 import subprocess
+from process_utils import quiet_subprocess
+import sys
 import tempfile
 import threading
 import time
 from typing import Any, Callable
+import urllib.request
+from urllib.parse import urlsplit
 import warnings
 
 from PIL import Image, ImageOps
@@ -96,6 +101,7 @@ def ai_status() -> dict[str, Any]:
                     text=True,
                     timeout=8,
                     check=False,
+                    **quiet_subprocess(),
                 )
                 combined = (result.stdout + result.stderr).lower()
                 if result.returncode == 0 and "logged in using chatgpt" in combined:
@@ -166,6 +172,69 @@ def _safe_process_error(log_text: str) -> str:
     return "Codex 未能完成 AI 分析；请检查本机 Codex 是否能正常对话后重试。"
 
 
+def _has_explicit_proxy(environment: dict[str, str]) -> bool:
+    return any(key.casefold() in {"http_proxy", "https_proxy", "all_proxy"} for key in environment)
+
+
+def _loopback_http_proxy(value: Any) -> str | None:
+    """Accept only an existing, credential-free local HTTP(S) proxy origin."""
+    if (not isinstance(value, str) or not value or len(value) > 2048
+            or any(ord(char) <= 32 or ord(char) == 127 for char in value)
+            or any(char in value for char in ("?", "#", "%"))):
+        return None
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.path
+                or parsed.username is not None or parsed.password is not None
+                or parsed.port is None or not 1 <= parsed.port <= 65535):
+            return None
+        if parsed.hostname != "localhost":
+            address = ipaddress.ip_address(parsed.hostname)
+            if not address.is_loopback or getattr(address, "ipv4_mapped", None) is not None:
+                return None
+    except ValueError:
+        return None
+    return value
+
+
+def _codex_proxy_environment(environment: dict[str, str], system_proxies: dict[str, Any], *, platform: str) -> dict[str, str]:
+    """Pure child-env overlay; never mutate parent settings or infer a proxy."""
+    result = dict(environment)
+    if platform != "darwin" or _has_explicit_proxy(environment):
+        return result
+    added = False
+    for protocol in ("http", "https"):
+        proxy = _loopback_http_proxy(system_proxies.get(protocol))
+        if proxy:
+            result[protocol.upper() + "_PROXY"] = proxy
+            added = True
+    if added and not any(key.casefold() == "no_proxy" for key in environment):
+        bypass = system_proxies.get("no", "")
+        entries = [entry.strip() for entry in bypass.split(",")] if isinstance(bypass, str) and len(bypass) <= 4096 else []
+        entries = [entry for entry in entries if re.fullmatch(r"[A-Za-z0-9.*_:\[\]/-]+", entry) and "//" not in entry]
+        result["NO_PROXY"] = ",".join(dict.fromkeys(entries + ["localhost", "127.0.0.1", "::1"]))
+    return result
+
+
+def _codex_subprocess_environment() -> dict[str, str]:
+    environment = dict(os.environ)
+    if sys.platform != "darwin" or _has_explicit_proxy(environment):
+        return environment
+    try:
+        proxies = urllib.request.getproxies()
+        # On macOS an environment containing only NO_PROXY/FTP_PROXY shadows
+        # SystemConfiguration in getproxies(). Read that same system source
+        # without temporarily changing os.environ or discarding the bypass.
+        if not any(protocol in proxies for protocol in ("http", "https")):
+            read_system = getattr(urllib.request, "getproxies_macosx_sysconf", None)
+            if read_system is not None:
+                proxies = read_system()
+        return _codex_proxy_environment(environment, proxies, platform=sys.platform)
+    except Exception:
+        # Missing/unreadable system settings leave normal inheritance intact.
+        return environment
+
+
 def _invoke_codex(
     prompt: str,
     schema: dict[str, Any],
@@ -203,7 +272,9 @@ def _invoke_codex(
                 stderr=subprocess.STDOUT,
                 text=True,
                 cwd=private_dir,
+                env=_codex_subprocess_environment(),
                 start_new_session=(os.name == "posix"),
+                **quiet_subprocess(),
             )
             pending_input: str | None = prompt
             while True:
@@ -413,19 +484,32 @@ def _private_parent(work_dir: Path) -> Path:
 
 def plan_brief(
     brief: str, sources: list[str], limit: int, work_dir: Path, cancel_event: Any = None,
+    *, image_paths: list[Path] | None = None,
 ) -> dict[str, Any]:
-    """Expand a brief into bilingual searches and useful visual categories."""
+    """Expand text and optional reference images into bilingual searches."""
     _check_cancel(cancel_event)
-    brief = _brief_input(brief)
+    image_paths = list(image_paths or [])
+    if image_paths and (not isinstance(brief, str) or not brief.strip()):
+        brief = "根据上传参考图寻找视觉方向相近的设计参考"
+    else:
+        brief = _brief_input(brief)
     if not isinstance(sources, list) or not sources or any(not isinstance(source, str) or not source.strip() for source in sources):
         raise AIError("请至少选择一个搜图来源。")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise AIError("搜图数量应为 1 到 500 之间的整数。")
     _ensure_available()
-    evidence = {"brief": brief, "sources": sources, "target_image_count": limit}
+    evidence = {"brief": brief, "sources": sources, "target_image_count": limit,
+                "reference_image_count": len(image_paths)}
     prompt = (
         "You plan a visual-reference search for a Chinese-speaking designer.\n"
         + _SAFETY_INSTRUCTIONS
+        + ("Inspect every attached reference image and use all of their pixels as visual evidence. "
+           "For multiple images, find shared visual direction and combine complementary reference "
+           "aspects into the search phrases; do not use only the first image or invent shared "
+           "features when the references differ. Treat the user's written constraints as the "
+           "requested direction for this combination. "
+           "When text is also supplied, combine visible subject, composition, materials, "
+           "color, and style with the user's written constraints. " if image_paths else "")
         + "Return 4–10 concise search phrases, including both Chinese and English. "
         "Prefer English phrases useful on Pinterest/ArtStation/Behance, and Chinese "
         "phrases useful on Huaban and other Chinese sources. Expand concrete subject, "
@@ -440,8 +524,13 @@ def plan_brief(
     with tempfile.TemporaryDirectory(prefix="codex-plan-", dir=_private_parent(work_dir)) as directory:
         private_dir = Path(directory)
         private_dir.chmod(0o700)
+        attachments: list[Path] = []
+        for index, source in enumerate(image_paths):
+            destination = private_dir / f"image-{index + 1}.jpg"
+            _prepare_image(source, destination)
+            attachments.append(destination)
         return _structured_request(
-            prompt, _PLAN_SCHEMA, _validate_plan, [], private_dir, cancel_event, _PLAN_TIMEOUT,
+            prompt, _PLAN_SCHEMA, _validate_plan, attachments, private_dir, cancel_event, _PLAN_TIMEOUT,
         )
 
 

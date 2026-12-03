@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -163,6 +164,37 @@ def test_cancelled_input_never_invokes_codex(tmp_path, monkeypatch):
         ai.plan_brief("中秋礼盒", ["pinterest"], 10, tmp_path, event)
 
 
+@pytest.mark.parametrize("image_count", [1, 4])
+def test_planner_can_attach_all_reference_images_in_private_normalized_files(tmp_path, monkeypatch, logged_in, image_count):
+    colors = [(180, 40, 20), (20, 40, 180), (40, 180, 20), (180, 180, 20)][:image_count]
+    sources = [tmp_path / f"query-{index}.png" for index in range(image_count)]
+    for source, color in zip(sources, colors):
+        Image.new("RGB", (1400, 900), color).save(source)
+    originals = [source.read_bytes() for source in sources]
+    calls = []
+
+    def respond(prompt, schema, image_paths, private_dir, event, timeout, attempt):
+        calls.append((prompt, list(image_paths)))
+        assert len(image_paths) == image_count
+        for path, color in zip(image_paths, colors):
+            with Image.open(path) as image:
+                assert image.format == "JPEG" and image.mode == "RGB" and max(image.size) <= 1024
+                assert not image.getexif()
+                assert all(abs(actual - expected) < 5 for actual, expected in zip(image.getpixel((100, 100)), color))
+        assert all(source.name not in prompt for source in sources)
+        assert "every attached reference image" in prompt and "combine complementary reference" in prompt
+        assert "written constraints" in prompt
+        return json.dumps(valid_plan(), ensure_ascii=False)
+
+    monkeypatch.setattr(ai, "_invoke_codex", respond)
+    assert ai.plan_brief("复古包装", ["pinterest"], 8, tmp_path,
+                         image_paths=sources) == valid_plan()
+    assert len(calls) == 1
+    assert [source.read_bytes() for source in sources] == originals
+    assert all(not path.exists() for _, attachments in calls for path in attachments)
+    assert not list(tmp_path.glob("codex-plan-*"))
+
+
 def test_missing_chatgpt_login_is_actionable_and_never_runs_model(tmp_path, monkeypatch):
     monkeypatch.setattr(ai, "ai_status", lambda: {
         "available": False, "provider": "codex", "detail": "请先登录 ChatGPT。",
@@ -320,3 +352,103 @@ def test_schema_objects_are_strict_and_all_properties_required():
     item_schema = ai._classification_schema(["ref-1"], ["包装"])["properties"]["items"]["items"]
     assert item_schema["additionalProperties"] is False
     assert set(item_schema["required"]) == set(item_schema["properties"])
+
+
+def test_codex_proxy_environment_uses_existing_loopback_settings_without_mutation():
+    inherited = {"PATH": "/bin", "KEEP": "untouched"}
+    configured = {"http": "http://127.0.0.1:7897", "https": "http://localhost:7897",
+                  "all": "socks5://127.0.0.1:1080", "no": "*.local,10.0.0.0/8"}
+    original = copy.deepcopy((inherited, configured))
+    result = ai._codex_proxy_environment(inherited, configured, platform="darwin")
+    assert result["HTTP_PROXY"] == configured["http"] and result["HTTPS_PROXY"] == configured["https"]
+    assert set(result) == {"PATH", "KEEP", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"}
+    assert set(result["NO_PROXY"].split(",")) == {"*.local", "10.0.0.0/8", "localhost", "127.0.0.1", "::1"}
+    assert (inherited, configured) == original
+
+
+@pytest.mark.parametrize("key", ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "Http_Proxy"])
+@pytest.mark.parametrize("value", ["", "http://existing.example:8080"])
+def test_explicit_proxy_environment_even_empty_prevents_system_injection(key, value):
+    inherited = {key: value, "NO_PROXY": "custom.local"}
+    assert ai._codex_proxy_environment(inherited, {"http": "http://127.0.0.1:7897", "https": "http://127.0.0.1:7897"},
+                                      platform="darwin") == inherited
+
+
+@pytest.mark.parametrize("value", [
+    "http://proxy.example:7897", "http://192.168.1.2:7897", "http://127.0.0.1.evil.test:7897",
+    "http://user:password@127.0.0.1:7897", "http://127.0.0.1:7897/", "http://127.0.0.1:7897/path",
+    "http://127.0.0.1:7897?", "http://127.0.0.1:7897?key=value", "http://127.0.0.1:7897#",
+    "http://127.0.0.1:0", "http://127.0.0.1:65536", "http://127.0.0.1:bad", "http://127.0.0.1",
+    "socks5://127.0.0.1:7897", "http://127.0.0.1:7897\n", "http://127.0.0.1:7897 ",
+    "http://[::1%lo0]:7897", "http://[::ffff:127.0.0.1]:7897", None,
+])
+def test_invalid_or_nonloopback_system_proxy_is_not_forwarded(value):
+    inherited = {"KEEP": "untouched"}
+    assert ai._codex_proxy_environment(inherited, {"http": value, "https": value}, platform="darwin") == inherited
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_nonmacos_proxy_environment_is_unchanged(platform):
+    inherited = {"KEEP": "untouched"}
+    assert ai._codex_proxy_environment(inherited, {"http": "http://127.0.0.1:7897"}, platform=platform) == inherited
+
+
+@pytest.mark.parametrize("key,value", [("NO_PROXY", "internal.local"), ("no_proxy", ""), ("No_Proxy", "*")])
+def test_existing_proxy_bypass_is_preserved_exactly(key, value):
+    result = ai._codex_proxy_environment({key: value}, {"https": "https://[::1]:7897", "no": "*.local"}, platform="darwin")
+    assert result == {key: value, "HTTPS_PROXY": "https://[::1]:7897"}
+
+
+def test_only_configured_proxy_protocol_is_injected_and_unsafe_bypass_is_ignored():
+    result = ai._codex_proxy_environment({}, {"http": "http://127.0.0.1:7897", "https": "http://remote.test:7897",
+                                            "no": "localhost,https://user:pass@example.test,good.local\nBAD"}, platform="darwin")
+    assert result == {"HTTP_PROXY": "http://127.0.0.1:7897", "NO_PROXY": "localhost,127.0.0.1,::1"}
+
+
+def test_fake_codex_child_receives_system_proxy_but_parent_environment_is_unchanged(tmp_path, monkeypatch):
+    for name in list(os.environ):
+        if name.casefold() in {"http_proxy", "https_proxy", "all_proxy", "no_proxy"}:
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("NO_PROXY", "keep.local")
+    monkeypatch.setattr(ai.sys, "platform", "darwin")
+    monkeypatch.setattr(ai.urllib.request, "getproxies", lambda: {"http": "http://127.0.0.1:7897", "https": "http://127.0.0.1:7897"})
+    captured = tmp_path / "proxy-environment.json"
+    binary = fake_codex(tmp_path, "import json, os, pathlib, sys\n"
+        f"pathlib.Path({str(captured)!r}).write_text(json.dumps({{key: os.environ.get(key) for key in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY')}}))\n"
+        "out = sys.argv[sys.argv.index('--output-last-message') + 1]\n"
+        "pathlib.Path(out).write_text('{\"ok\": true}')\n")
+    monkeypatch.setattr(ai, "_ensure_available", lambda: binary)
+    before = dict(os.environ)
+    assert json.loads(ai._invoke_codex("prompt", {}, [], tmp_path, None, 15, 0)) == {"ok": True}
+    assert json.loads(captured.read_text()) == {"HTTP_PROXY": "http://127.0.0.1:7897", "HTTPS_PROXY": "http://127.0.0.1:7897",
+                                                "ALL_PROXY": None, "NO_PROXY": "keep.local"}
+    assert dict(os.environ) == before
+
+
+def test_system_proxy_reader_bypasses_no_proxy_only_stdlib_shadow_without_mutating_environment(monkeypatch):
+    inherited = {"NO_PROXY": "keep.local", "PATH": "/bin"}
+    monkeypatch.setattr(ai.os, "environ", inherited)
+    monkeypatch.setattr(ai.sys, "platform", "darwin")
+    monkeypatch.setattr(ai.urllib.request, "getproxies", lambda: {"no": "keep.local"})
+    monkeypatch.setattr(ai.urllib.request, "getproxies_macosx_sysconf", lambda: {"https": "http://127.0.0.1:7897"}, raising=False)
+    result = ai._codex_subprocess_environment()
+    assert result == {**inherited, "HTTPS_PROXY": "http://127.0.0.1:7897"}
+    assert inherited == {"NO_PROXY": "keep.local", "PATH": "/bin"}
+
+
+@pytest.mark.parametrize("platform,inherited", [("linux", {}), ("darwin", {"HTTPS_PROXY": ""})])
+def test_unnecessary_system_proxy_read_is_skipped(monkeypatch, platform, inherited):
+    monkeypatch.setattr(ai.os, "environ", inherited)
+    monkeypatch.setattr(ai.sys, "platform", platform)
+    monkeypatch.setattr(ai.urllib.request, "getproxies", lambda: pytest.fail("must respect explicit settings and non-macOS"))
+    assert ai._codex_subprocess_environment() == inherited
+
+
+def test_unreadable_system_proxy_settings_preserve_original_environment(monkeypatch):
+    inherited = {"PATH": "/bin"}
+    monkeypatch.setattr(ai.os, "environ", inherited)
+    monkeypatch.setattr(ai.sys, "platform", "darwin")
+    def broken():
+        raise OSError("private system configuration")
+    monkeypatch.setattr(ai.urllib.request, "getproxies", broken)
+    assert ai._codex_subprocess_environment() == inherited

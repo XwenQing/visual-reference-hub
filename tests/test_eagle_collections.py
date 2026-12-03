@@ -105,8 +105,9 @@ class FakeEagle:
             if self.list_override:
                 data = self.list_override(request)
             else:
-                scope = set(request.url.params.get("folders", "").split(","))
-                selected = [row for row in self.items if scope.intersection(row["folders"])]
+                folder_filter = request.url.params.get("folders", "")
+                scope = set(folder_filter.split(","))
+                selected = [row for row in self.items if not folder_filter or scope.intersection(row["folders"])]
                 offset, limit = int(request.url.params.get("offset", "0")), int(request.url.params.get("limit", "200"))
                 data = selected[offset:offset + limit]
         elif path == "/api/item/info":
@@ -262,15 +263,233 @@ def test_pagination_is_bounded_2000_and_reports_truncation(setup):
 
     def page(request):
         offset = int(request.url.params["offset"])
-        return [image(f"P{offset + index}", ["R"]) for index in range(200)]
+        return [image(f"P{offset + index}", ["R"]) for index in range(int(request.url.params["limit"]))]
 
     fake.list_override = page
     with fake.client() as client, EagleCollections(data, client) as collections:
         result = collections.detail("R")
     requests = [request for request in fake.requests if request.url.path == "/api/item/list"]
-    assert len(requests) == 10 and max(int(request.url.params["offset"]) for request in requests) == 1800
+    assert len(requests) == 1 and requests[0].url.params["offset"] == "0" and requests[0].url.params["limit"] == "2000"
     assert len(result["items"]) == 2000 and result["truncated"] is True
     assert result["folder"]["total_count"] == 100  # Retain Eagle's count if incomplete.
+
+
+def test_search_spans_native_roots_and_subfolders_and_enriches_known_analysis(setup):
+    fake, data, key = setup
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.search("  Eagle  ", library_key=key)
+    assert set(result) == {"library_name", "library_key", "query", "items", "total", "offset", "limit", "has_more", "truncated", "scanned_count"}
+    assert result["library_name"] == "用户素材库" and result["library_key"] == key
+    assert result["query"] == "Eagle" and result["total"] == 3
+    assert result["offset"] == 0 and result["limit"] == 60
+    assert result["has_more"] is False and result["truncated"] is False
+    assert result["scanned_count"] == 5  # Includes the excluded video and deleted record.
+    assert [item["id"] for item in result["items"]] == ["I1", "I2", "HIDDEN"]
+    item = result["items"][0]
+    assert item["title"] == "Eagle改过的名称" and item["tags"] == ["手动标签"]
+    assert item["reason"] == "Eagle手动改过的备注"
+    assert item["score"] == 93 and item["palette"] == ["#ABC123"] and item["analysis_status"] == "complete"
+    assert item["memberships"] == [{"id": "C", "name": "Eagle新分类名", "path": "当前参考集 / Eagle新分类名"}]
+    assert result["items"][1]["memberships"] == [
+        {"id": "R", "name": "当前参考集", "path": "当前参考集"},
+        {"id": "C", "name": "Eagle新分类名", "path": "当前参考集 / Eagle新分类名"},
+        {"id": "G", "name": "深层分类", "path": "当前参考集 / Eagle新分类名 / 深层分类"},
+    ]
+    assert result["items"][2]["memberships"] == [{"id": "OTHER", "name": "原有图库", "path": "原有图库"}]
+    requests = [request for request in fake.requests if request.url.path == "/api/item/list"]
+    assert len(requests) == 1 and "folders" not in requests[0].url.params
+    public_payload_is_safe(result, fake)
+
+
+@pytest.mark.parametrize("query,expected", [
+    ("RED", ["TITLE"]), ("包装", ["TAG"]), ("青色材质", ["NOTE"]),
+    ("red\tBLUE", ["TITLE"]), ("blue red", ["TITLE"]), ("red missing", []),
+    ("深层分类", ["TITLE"]), ("原有图库 包装", ["TAG"]),
+])
+def test_search_matches_title_tags_native_notes_and_folder_paths_with_and_terms(setup, query, expected):
+    fake, data, _ = setup
+    fake.items = [
+        image("TITLE", ["G"], name="Red Poster", tags=["Blue"], annotation="纯色"),
+        image("TAG", ["OTHER"], name="盒子", tags=["红色包装"], annotation="产品"),
+        image("NOTE", [], name="灵感", tags=[], annotation="青色材质与光泽"),
+    ]
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.search(query)
+    assert [item["id"] for item in result["items"]] == expected
+    if expected == ["NOTE"]:
+        assert result["items"][0]["memberships"] == []
+
+
+def test_search_deduplicates_and_merges_valid_memberships_without_excluding_unfiled_images(setup):
+    fake, data, _ = setup
+    fake.items = [
+        image("SHARED", ["C", "C", "unknown-folder", "../private"], name="可用图片"),
+        image("SHARED", ["OTHER"], name="可用图片"),
+        image("UNFILED", [], name="可用图片"),
+        image("NOFOLDERS", None, name="可用图片", ext=".PNG"),
+        image("VIDEO", ["R"], name="可用图片", ext="mp4"),
+        image("DELETED", ["R"], name="可用图片", isDeleted=True),
+        image("../../bad", ["R"], name="可用图片"),
+    ]
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.search("可用图片")
+    assert result["total"] == 3 and result["scanned_count"] == 7
+    assert [item["id"] for item in result["items"]] == ["SHARED", "UNFILED", "NOFOLDERS"]
+    assert [membership["id"] for membership in result["items"][0]["memberships"]] == ["C", "OTHER"]
+    assert all(item["memberships"] == [] for item in result["items"][1:])
+
+
+def test_search_reads_one_bounded_batch_and_paginates_only_matches(setup):
+    fake, data, _ = setup
+    fake.items = [image(f"P{index}", ["R"], name="目标图" if index % 50 == 0 else "其他图") for index in range(205)]
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        first = collections.search("目标图", limit=2)
+        second = collections.search("目标图", limit=2, offset=2)
+        last = collections.search("目标图", limit=2, offset=4)
+        beyond = collections.search("目标图", limit=2, offset=8)
+    assert first["total"] == second["total"] == last["total"] == beyond["total"] == 5
+    assert [item["id"] for item in first["items"]] == ["P0", "P50"]
+    assert [item["id"] for item in second["items"]] == ["P100", "P150"]
+    assert [item["id"] for item in last["items"]] == ["P200"]
+    assert beyond["items"] == []
+    assert first["has_more"] is second["has_more"] is True
+    assert last["has_more"] is beyond["has_more"] is False
+    assert all(result["scanned_count"] == 205 and result["truncated"] is False for result in [first, second, last, beyond])
+    requests = [request for request in fake.requests if request.url.path == "/api/item/list"]
+    assert [int(request.url.params["offset"]) for request in requests] == [0] * 4
+    assert all("folders" not in request.url.params and request.url.params["limit"] == "2000" for request in requests)
+
+
+@pytest.mark.parametrize("offset_mode", ["page", "record"])
+def test_search_and_collection_detail_retrieve_468_rows_independently_of_upstream_offset_semantics(setup, offset_mode):
+    fake, data, key = setup
+    fake.items = [image(f"P{index}", ["R"], name="可查图片") for index in range(468)]
+
+    def page(request):
+        limit = int(request.url.params["limit"])
+        offset = int(request.url.params["offset"])
+        start = offset * limit if offset_mode == "page" else offset
+        return fake.items[start:start + limit]
+
+    fake.list_override = page
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.search("可查图片", library_key=key, limit=200, offset=400)
+        detail = collections.detail("R", library_key=key)
+    assert result["scanned_count"] == result["total"] == 468
+    assert len(result["items"]) == 68 and result["items"][-1]["id"] == "P467"
+    assert result["truncated"] is result["has_more"] is False
+    assert len(detail["items"]) == detail["folder"]["total_count"] == 468
+    assert detail["truncated"] is False
+    requests = [request for request in fake.requests if request.url.path == "/api/item/list"]
+    assert len(requests) == 2
+    assert all(request.url.params["offset"] == "0" and request.url.params["limit"] == "2000" for request in requests)
+    assert "folders" not in requests[0].url.params and requests[1].url.params["folders"] == "R,C,G"
+    assert all(request.method == "GET" for request in fake.requests)
+
+
+@pytest.mark.parametrize("count", [200, 468])
+def test_search_and_collection_detail_never_claim_completeness_for_ambiguous_default_200_row_response(setup, count):
+    fake, data, key = setup
+    fake.items = [image(f"P{index}", ["R"], name="可查图片") for index in range(count)]
+
+    def capped_page(request):
+        limit = min(int(request.url.params["limit"]), 200)
+        start = int(request.url.params["offset"]) * limit
+        return fake.items[start:start + limit]
+
+    fake.list_override = capped_page
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.search("可查图片", library_key=key, limit=200)
+        detail = collections.detail("R", library_key=key)
+    assert result["scanned_count"] == result["total"] == len(result["items"]) == 200
+    assert result["truncated"] is True and result["has_more"] is False
+    assert detail["truncated"] is True and len(detail["items"]) == 200
+    assert detail["folder"]["total_count"] == 100  # Eagle's unverified count stays authoritative.
+    assert all(request.method == "GET" for request in fake.requests)
+
+
+@pytest.mark.parametrize("matching", [True, False])
+def test_search_reports_scan_cap_separately_from_match_pagination(setup, matching):
+    fake, data, _ = setup
+    fake.items = [image(f"P{index}", ["R"], name="目标图" if matching else "其他图") for index in range(2001)]
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.search("目标图", limit=200, offset=1800 if matching else 0)
+    assert result["scanned_count"] == 2000 and result["truncated"] is True
+    assert result["total"] == (2000 if matching else 0)
+    assert len(result["items"]) == (200 if matching else 0)
+    assert result["has_more"] is False  # Upstream may have more; the scanned matches do not.
+    requests = [request for request in fake.requests if request.url.path == "/api/item/list"]
+    assert len(requests) == 1 and requests[0].url.params["offset"] == "0" and requests[0].url.params["limit"] == "2000"
+
+
+@pytest.mark.parametrize("arguments", [
+    {"query": ""}, {"query": " \t\n "}, {"query": "x" * 201}, {"query": None},
+    {"query": "ok", "limit": 0}, {"query": "ok", "limit": 201},
+    {"query": "ok", "limit": True}, {"query": "ok", "limit": "60"},
+    {"query": "ok", "offset": -1}, {"query": "ok", "offset": 10001},
+    {"query": "ok", "offset": False}, {"query": "ok", "offset": 0.5},
+])
+def test_search_validates_arguments_before_contacting_eagle(setup, arguments):
+    fake, data, _ = setup
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        with pytest.raises(EagleError):
+            collections.search(**arguments)
+    assert not fake.requests
+
+
+def test_search_rejects_stale_library_key_before_scanning(setup):
+    fake, data, key = setup
+    fake.library = fake.other_library
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        with pytest.raises(EagleError, match="素材库已切换"):
+            collections.search("Eagle", library_key=key)
+    assert not any(request.url.path in {"/api/folder/list", "/api/item/list"} for request in fake.requests)
+
+
+@pytest.mark.parametrize("switch_read", [2, 3, 4, 5])
+def test_search_rejects_library_switch_before_after_bounded_scan_and_final_response(setup, switch_read):
+    fake, data, key = setup
+    fake.items = [image(f"P{index}", ["R"]) for index in range(205)]
+    fake.switch_on_library_read = switch_read
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        with pytest.raises(EagleError, match="素材库已切换") as error:
+            collections.search("Eagle", library_key=key)
+    assert SECRET not in str(error.value) and str(fake.library) not in str(error.value)
+    assert all(request.method == "GET" for request in fake.requests)
+
+
+def test_search_is_read_only_and_filters_private_raw_fields_and_technical_metadata(setup):
+    fake, data, key = setup
+    fake.items[0]["tags"] += ["ReferenceHub", "ReferenceHub:" + "a" * 32, "ReferenceHub:手动内容"]
+    fake.items[0]["url"] = "https://example.com/image?token=" + SECRET + "&page=2"
+    fake.items[0]["annotation"] = "AI 参考理由：\n干净的理由\n\n原始来源：https://example.com\n\n" + marker("a" * 64)
+    before_files = {path.relative_to(data): path.read_bytes() for path in data.rglob("*") if path.is_file()}
+    before_items, before_folders = copy.deepcopy(fake.items), copy.deepcopy(fake.folders)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.search("干净", library_key=key)
+        assert collections.search("ReferenceHub:" + "a" * 32)["total"] == 0
+        assert collections.search("旧AI理由")["total"] == 0
+    item = result["items"][0]
+    assert item["tags"] == ["手动标签", "ReferenceHub:手动内容"]
+    assert item["source_url"] == "https://example.com/image?page=2" and item["reason"] == "干净的理由"
+    text = json.dumps(result, ensure_ascii=False)
+    assert "ReferenceHub-SHA256" not in text and "ReferenceHub:" + "a" * 32 not in text
+    assert "application" not in item and "local_path" not in item and "folders" not in item
+    assert all(set(membership) == {"id", "name", "path"} for membership in item["memberships"])
+    public_payload_is_safe(result, fake)
+    assert fake.items == before_items and fake.folders == before_folders
+    assert all(request.method == "GET" for request in fake.requests)
+    assert {path.relative_to(data): path.read_bytes() for path in data.rglob("*") if path.is_file()} == before_files
+    assert not (data / ".eagle-collections.json").exists() and not (data / ".eagle-collections.lock").exists()
+
+
+def test_search_rejects_malformed_item_page_with_sanitized_error(setup):
+    fake, data, _ = setup
+    fake.list_override = lambda request: {"token": SECRET, "path": str(fake.library)}
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        with pytest.raises(EagleError, match="图片列表格式") as error:
+            collections.search("Eagle")
+    assert SECRET not in str(error.value) and str(fake.library) not in str(error.value)
 
 
 def test_resolve_target_is_read_only_supports_new_root_and_checks_descendants(setup):
@@ -557,7 +776,7 @@ process.stdout.write(JSON.stringify(results));
         assert result == {"returned": False, "star": 4, "description": "keep", "calls": 0, "pwned": False}
 
 
-@pytest.mark.parametrize("action", ["create", "update", "star", "register", "resolve", "media"])
+@pytest.mark.parametrize("action", ["create", "update", "star", "register", "resolve", "media", "detail"])
 def test_switch_library_with_copied_ids_rejects_stale_key(setup, action):
     fake, data, key = setup
     fake.library = fake.other_library
@@ -573,6 +792,8 @@ def test_switch_library_with_copied_ids_rejects_stale_key(setup, action):
                 collections.register("R", library_key=key)
             elif action == "resolve":
                 collections.resolve_target("R", library_key=key)
+            elif action == "detail":
+                collections.detail("R", library_key=key)
             else:
                 collections.media_path("I1", library_key=key)
     assert not any(request.method == "POST" for request in fake.requests)
@@ -678,3 +899,326 @@ def test_register_is_explicit_and_preserves_other_library_metadata(setup):
     metadata = json.loads(metadata_path.read_text())
     assert metadata["libraries"][other_key]["folder_ids"] == ["OTHER"]
     assert metadata["libraries"][key]["folder_ids"] == ["OTHER"]
+
+
+def test_visual_search_ranks_actual_originals_and_reports_real_coverage(setup, tmp_path):
+    fake, data, key = setup
+    query = tmp_path / "blue-query.png"
+    Image.new("RGB", (20, 10), "blue").save(query)
+    original = fake.library / "images/I2.info" / (fake.items[1]["name"] + ".jpg")
+    Image.new("RGB", (20, 10), "blue").save(original)
+    # No native previews: exercise the original fallback explicitly.
+    for thumbnail in fake.thumbnails.values():
+        Path(thumbnail).unlink()
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(query, library_key=key, limit=1)
+        next_page = collections.visual_search(query, library_key=key, limit=1, offset=1)
+    assert result["mode"] == "image" and result["items"][0]["id"] == "I2"
+    assert result["items"][0]["visual_score"] > next_page["items"][0]["visual_score"]
+    assert result["scanned_count"] == 5
+    assert result["candidate_count"] == result["visual_count"] == result["total"] == 3
+    assert result["skipped_count"] == 0 and result["has_more"] is True
+    assert result["unprocessed_count"] == 0
+    assert result["thumbnail_count"] == 0 and result["original_count"] == 3
+    assert not any(request.url.path in {"/api/item/info", "/api/item/thumbnail"} or request.method == "POST" for request in fake.requests)
+    public_payload_is_safe(result, fake)
+
+
+def test_visual_search_text_boost_changes_order_for_equally_similar_images(setup, tmp_path):
+    fake, data, key = setup
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "red").save(query)
+    fake.items[1]["tags"] = ["咖啡"]
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(query, "咖啡", key)
+    assert result["mode"] == "image_text"
+    assert result["items"][0]["id"] == "I2"
+    assert result["items"][0]["visual_score"] == result["items"][1]["visual_score"]
+    assert result["items"][0]["similarity_score"] > result["items"][1]["similarity_score"]
+    assert "标签命中：咖啡" in result["items"][0]["match_reasons"]
+
+
+def test_multi_image_visual_search_averages_all_queries_reads_candidates_once_and_applies_text_weight(setup, tmp_path, monkeypatch):
+    import image_features
+    fake, data, key = setup
+    queries = []
+    for index, color in enumerate(['red', 'blue', 'green', 'yellow']):
+        path = tmp_path / f'query-{index}.png'
+        Image.new('RGB', (20, 10), color).save(path)
+        queries.append(path)
+    query_features = [image_features.extract_features(path) for path in queries]
+    fake.items[1]['tags'] = ['咖啡']
+    reads = []
+    actual_extract = image_features.extract_features
+    def track_features(path, **kwargs):
+        features = actual_extract(path, **kwargs)
+        reads.append((Path(path), kwargs, features))
+        return features
+    monkeypatch.setattr(image_features, 'extract_features', track_features)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(text='咖啡', library_key=key, image_paths=queries)
+    assert result['query_image_count'] == 4 and result['mode'] == 'image_text'
+    assert result['items'][0]['id'] == 'I2'
+    assert result['scanned_count'] == 5
+    assert result['candidate_count'] == result['visual_count'] == result['total'] == 3
+    assert result['thumbnail_count'] == 3 and result['original_count'] == result['skipped_count'] == 0
+    assert len(reads) == len(queries) + result['visual_count']
+    candidates = {row['original_path'].parent.name.removesuffix('.info'): features
+                  for _, row, features in reads if 'original_path' in row}
+    for item in result['items']:
+        per_image = [image_features.similarity(query, candidates[item['id']]) for query in query_features]
+        assert item['per_image_scores'] == pytest.approx(per_image, abs=0.00005)
+        assert item['visual_score'] == pytest.approx(sum(per_image) / len(per_image), abs=0.00005)
+        assert item['similarity_score'] == pytest.approx(0.70 * item['visual_score'] + 0.30 * item['text_score'], abs=0.0001)
+    assert len([request for request in fake.requests if request.url.path == '/api/item/list']) == 1
+    public_payload_is_safe(result, fake)
+
+
+def test_single_image_list_and_legacy_image_path_have_identical_recall(setup, tmp_path):
+    fake, data, key = setup
+    query = tmp_path / 'query.png'
+    Image.new('RGB', (20, 10), 'blue').save(query)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        legacy = collections.visual_search(image_path=query, library_key=key)
+        plural = collections.visual_search(image_paths=[query], library_key=key)
+    assert legacy == plural
+    assert legacy['query_image_count'] == 1
+    assert all(item['per_image_scores'] == [item['visual_score']] for item in legacy['items'])
+
+
+@pytest.mark.parametrize('invalid', ['missing', 'corrupt'])
+def test_multi_image_query_failure_is_explicit_before_any_eagle_scan(setup, tmp_path, invalid):
+    fake, data, key = setup
+    good = tmp_path / 'good.png'
+    Image.new('RGB', (20, 10), 'blue').save(good)
+    bad = tmp_path / 'bad.png'
+    if invalid == 'corrupt':
+        bad.write_bytes(b'not image pixels')
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        with pytest.raises(EagleError, match='图片暂不可读取'):
+            collections.visual_search(image_paths=[good, bad], library_key=key)
+    assert not fake.requests
+
+
+@pytest.mark.parametrize('query_options', [
+    {'image_paths': []}, {'image_paths': 'query.png'}, {'image_paths': [Path('query.png')] * 5},
+    {'image_paths': [Path('query.png')], 'image_path': Path('query.png')},
+])
+def test_multi_image_path_arguments_reject_invalid_counts_and_mixed_legacy_input(setup, query_options):
+    fake, data, key = setup
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        with pytest.raises(EagleError):
+            collections.visual_search(text='包装', library_key=key, **query_options)
+    assert not fake.requests
+
+
+@pytest.mark.parametrize("field,term,label", [
+    ("name", "Coffee", "标题"), ("tags", "Coffee", "标签"),
+    ("annotation", "Coffee", "备注"), ("folders", "当前参考集", "合集路径"),
+])
+def test_visual_text_mode_matches_native_title_tags_notes_and_full_folder_path(setup, field, term, label):
+    fake, data, key = setup
+    fake.items = fake.items[:1]
+    if field != "folders":
+        fake.items[0][field] = [term] if field == "tags" else term
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(text=term.casefold(), library_key=key)
+    assert result["mode"] == "text" and result["total"] == 1
+    assert result["items"][0]["text_score"] > 0
+    assert f"{label}命中：{term.casefold()}" in result["items"][0]["match_reasons"]
+    assert result["candidate_count"] == 1 and result["visual_count"] == result["skipped_count"] == 0
+
+
+@pytest.mark.parametrize("text", ["", "Eagle改过的名称"])
+@pytest.mark.parametrize("broken", ["missing", "corrupt"])
+def test_unreadable_original_is_skipped_instead_of_returning_zero_visual_score(setup, tmp_path, text, broken):
+    fake, data, key = setup
+    fake.items = fake.items[:1]
+    original = fake.library / "images/I1.info" / (fake.items[0]["name"] + ".jpg")
+    if broken == "missing":
+        original.unlink()
+    else:
+        original.write_bytes(b"not image pixels")
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "red").save(query)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(query, text, key)
+    assert result["items"] == [] and result["total"] == result["visual_count"] == 0
+    assert result["candidate_count"] == result["skipped_count"] == 1
+
+
+@pytest.mark.parametrize("escape", ["outside", "other_item", "symlink", "fallback_symlink", "item_directory_symlink", "images_directory_symlink", "encoded_escape", "nonimage"])
+def test_visual_scan_enforces_current_item_directory_even_for_fallback_paths(setup, tmp_path, escape):
+    fake, data, key = setup
+    row = fake.items[0]
+    fake.items = [row]
+    item_dir = fake.library / "images/I1.info"
+    outside = tmp_path / "outside.png"
+    Image.new("RGB", (20, 10), "red").save(outside)
+    if escape == "outside":
+        row["path"] = str(outside)
+    elif escape == "other_item":
+        row["path"] = str(fake.library / "images/I2.info" / (row["name"] + ".jpg"))
+    elif escape == "symlink":
+        linked = item_dir / "escape.png"
+        linked.symlink_to(outside)
+        row["path"] = str(linked)
+    elif escape == "fallback_symlink":
+        original = item_dir / (row["name"] + ".jpg")
+        original.unlink()
+        original.symlink_to(outside)
+    elif escape == "item_directory_symlink":
+        shutil.rmtree(item_dir)
+        item_dir.symlink_to(fake.library / "images/I2.info", target_is_directory=True)
+    elif escape == "images_directory_symlink":
+        images = fake.library / "images"
+        moved = tmp_path / "images-moved"
+        images.rename(moved)
+        images.symlink_to(moved, target_is_directory=True)
+    elif escape == "encoded_escape":
+        row["path"] = str(item_dir) + "/%2e%2e/%2e%2e/%2e%2e/outside.png"
+    else:
+        pretend = item_dir / "pretend.png"
+        pretend.write_text("not pixels")
+        row["path"] = str(pretend)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(outside, library_key=key)
+    assert result["items"] == [] and result["visual_count"] == 0 and result["skipped_count"] == 1
+
+
+def test_visual_scan_decodes_eagle_encoded_names_without_per_item_http_requests(setup, tmp_path):
+    fake, data, key = setup
+    row = fake.items[0]
+    fake.items = [row]
+    original = fake.library / "images/I1.info" / (row["name"] + ".jpg")
+    row["filePath"] = str(original.parent) + "/" + quote(original.name)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(original, library_key=key)
+    assert result["visual_count"] == 1 and result["items"][0]["id"] == "I1"
+    assert not any(request.url.path == "/api/item/info" for request in fake.requests)
+
+
+def test_visual_scan_deduplicates_records_and_merges_folder_memberships(setup, tmp_path):
+    fake, data, key = setup
+    row = fake.items[0]
+    fake.items = [row, {**row, "folders": ["G"]}, image("VIDEO", ["R"], ext="mp4"),
+                  image("DELETED", ["R"], isDeleted=True), image("../unsafe", ["R"])]
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "red").save(query)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(query, library_key=key)
+    assert result["scanned_count"] == 5 and result["candidate_count"] == result["visual_count"] == 1
+    assert {membership["id"] for membership in result["items"][0]["memberships"]} == {"C", "G"}
+
+
+def test_visual_search_rejects_a_library_switch_with_copied_ids(setup, tmp_path):
+    fake, data, key = setup
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "red").save(query)
+    fake.library = fake.other_library
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        with pytest.raises(EagleError, match="素材库已切换"):
+            collections.visual_search(query, library_key=key)
+
+
+def test_visual_scan_cap_and_coverage_do_not_claim_missing_originals_were_searched(setup, tmp_path):
+    fake, data, key = setup
+    fake.items = fake.items[:1] + [image("MISSING" + str(index), ["R"]) for index in range(2001)]
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "red").save(query)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(query, library_key=key)
+    assert result["scanned_count"] == result["candidate_count"] == 2000
+    assert result["visual_count"] == result["total"] == 1 and result["skipped_count"] == 1999
+    assert result["truncated"] is True and result["has_more"] is False
+    list_requests = [request for request in fake.requests if request.url.path == "/api/item/list"]
+    assert len(list_requests) == 1 and list_requests[0].url.params["limit"] == "2000"
+
+
+def test_visual_scan_uses_native_thumbnail_without_decoding_original_pixels(setup, tmp_path, monkeypatch):
+    fake, data, key = setup
+    fake.items = fake.items[:1]
+    row = fake.items[0]
+    original = fake.library / "images/I1.info" / (row["name"] + ".jpg")
+    thumbnail = Path(fake.thumbnails["I1"])
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "blue").save(query)
+    actual_load = Image.Image.load
+
+    def guarded_load(self, *args, **kwargs):
+        assert getattr(self, "filename", "") != str(original), "visual scan decoded the original despite a native thumbnail"
+        return actual_load(self, *args, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "load", guarded_load)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(query, library_key=key)
+    assert result["visual_count"] == result["thumbnail_count"] == 1 and result["original_count"] == 0
+    assert result["items"][0]["visual_score"] == pytest.approx(1)
+    assert thumbnail.exists()
+
+
+@pytest.mark.parametrize("thumbnail_state", ["corrupt", "outside_symlink"])
+def test_visual_scan_invalid_thumbnail_falls_back_to_safe_original(setup, tmp_path, thumbnail_state):
+    fake, data, key = setup
+    fake.items = fake.items[:1]
+    thumbnail = Path(fake.thumbnails["I1"])
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "red").save(query)
+    if thumbnail_state == "corrupt":
+        thumbnail.write_bytes(b"broken preview")
+    else:
+        thumbnail.unlink()
+        thumbnail.symlink_to(query)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(query, library_key=key)
+    assert result["visual_count"] == result["original_count"] == 1 and result["thumbnail_count"] == 0
+    assert result["items"][0]["visual_score"] == pytest.approx(1)
+
+
+@pytest.mark.parametrize("text", ["", "咖啡"])
+@pytest.mark.parametrize('query_count', [1, 4])
+def test_visual_comparison_budget_stops_at_deadline_and_reports_unprocessed_separately(setup, tmp_path, monkeypatch, text, query_count):
+    fake, data, key = setup
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "blue").save(query)
+    clock = [100.0]
+    monkeypatch.setattr(eagle_collections.time, "monotonic", lambda: clock[0])
+    original_lookup = EagleCollections._visual_original_path
+
+    def comparison_uses_entire_budget(library_path, row):
+        clock[0] += eagle_collections._VISUAL_COMPARE_SECONDS
+        return original_lookup(library_path, row)
+
+    monkeypatch.setattr(EagleCollections, "_visual_original_path", staticmethod(comparison_uses_entire_budget))
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(text=text, library_key=key,
+            **({'image_path': query} if query_count == 1 else {'image_paths': [query] * query_count}))
+    assert result["scanned_count"] == 5 and result["candidate_count"] == 3
+    assert result["visual_count"] == result["thumbnail_count"] == result["total"] == 1
+    assert result["skipped_count"] == 0 and result["unprocessed_count"] == 2
+    assert result["truncated"] is True and result["has_more"] is False
+    assert result['query_image_count'] == query_count
+
+
+def test_visual_budget_attempts_first_candidate_and_does_not_label_unprocessed_as_bad_images(setup, tmp_path, monkeypatch):
+    fake, data, key = setup
+    query = tmp_path / "query.png"
+    Image.new("RGB", (20, 10), "blue").save(query)
+    original = fake.library / "images/I1.info" / (fake.items[0]["name"] + ".jpg")
+    original.unlink()
+    monkeypatch.setattr(eagle_collections, "_VISUAL_COMPARE_SECONDS", 0.0)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(query, library_key=key)
+    assert result["candidate_count"] == 3 and result["visual_count"] == 0
+    assert result["skipped_count"] == 1 and result["unprocessed_count"] == 2
+    assert result["truncated"] is True
+
+
+def test_text_search_has_no_visual_comparison_budget(setup, monkeypatch):
+    fake, data, key = setup
+    monkeypatch.setattr(eagle_collections, "_VISUAL_COMPARE_SECONDS", 0.0)
+    with fake.client() as client, EagleCollections(data, client) as collections:
+        result = collections.visual_search(text="Eagle改过的名称", library_key=key)
+    assert result["candidate_count"] == result["total"] == 3
+    assert result["visual_count"] == result["skipped_count"] == result["unprocessed_count"] == 0
+    assert result["truncated"] is False

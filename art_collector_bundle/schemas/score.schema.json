@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://art-collector.local/schemas/score.schema.json",
+  "title": "ScoreCard",
+  "description": "Full-resolution visual inspection and 6-dimension aesthetic evaluation record for an art reference candidate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "score_id",
+    "candidate_id",
+    "run_id",
+    "inspected_full_res",
+    "inspected_image_path",
+    "inspected_dimensions",
+    "scorer",
+    "scored_at",
+    "dimensions",
+    "total_score",
+    "key_dimension_gate",
+    "hard_reject_flags",
+    "decision",
+    "decision_reason",
+    "classification"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "score_id": {
+      "type": "string",
+      "pattern": "^score_[a-z0-9_]+$"
+    },
+    "candidate_id": {
+      "type": "string",
+      "pattern": "^cand_[a-z0-9_]+_[a-f0-9]{8,64}$"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "inspected_full_res": {
+      "type": "boolean",
+      "description": "Must be true before any candidate can be marked 'pass'. Never score thumbnails."
+    },
+    "inspected_image_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "inspected_dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "scorer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "model_or_reviewer", "rubric_version"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["human", "vlm_pre_score", "hybrid_verified"]
+        },
+        "model_or_reviewer": { "type": "string", "minLength": 1 },
+        "rubric_version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "scored_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject",
+        "environment",
+        "lighting",
+        "mood",
+        "composition",
+        "art_style"
+      ],
+      "properties": {
+        "subject": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "主体: Subject clarity, silhouette, design density, focal hierarchy."
+        },
+        "environment": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "环境: Worldbuilding, spatial depth, atmospheric perspective."
+        },
+        "lighting": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "光线: Key/fill separation, shadow shape, value structure, rim/bounce light."
+        },
+        "mood": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "情绪: Emotional resonance, storytelling, color temperature contrast."
+        },
+        "composition": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "构图视角: Camera angle, framing, eye flow, negative space."
+        },
+        "art_style": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "画风: Brushwork, painterly control, stylization discipline, finish."
+        }
+      }
+    },
+    "dimension_notes": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "total_score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "key_dimension_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key_dimensions_checked", "count_ge_3", "passed"],
+      "properties": {
+        "key_dimensions_checked": {
+          "type": "array",
+          "const": ["lighting", "composition", "art_style"]
+        },
+        "count_ge_3": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "hard_reject_flags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "ai_generated",
+          "collage_grid",
+          "rough_sketch_wip",
+          "low_res_thumbnail",
+          "corrupted_image",
+          "watermarked_unusable",
+          "non_art_offtopic",
+          "not_full_res"
+        ]
+      }
+    },
+    "decision": {
+      "type": "string",
+      "enum": ["pass", "reject", "needs_human_review"]
+    },
+    "decision_reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary_folder_code", "primary_folder_id", "secondary_tags", "confidence"],
+      "properties": {
+        "primary_folder_code": {
+          "type": ["string", "null"],
+          "enum": [null, "00", "01", "02", "03", "04", "05", "06", "07"]
+        },
+        "primary_folder_id": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "secondary_tags": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "aesthetic_anchor_matches": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "decision": { "const": "pass" }
+    },
+    "required": ["decision"]
+  },
+  "then": {
+    "properties": {
+      "inspected_full_res": { "const": true },
+      "total_score": { "type": "integer", "minimum": 18, "maximum": 30 },
+      "hard_reject_flags": { "maxItems": 0 },
+      "key_dimension_gate": {
+        "properties": {
+          "count_ge_3": { "type": "integer", "minimum": 2, "maximum": 3 },
+          "passed": { "const": true }
+        }
+      },
+      "classification": {
+        "properties": {
+          "primary_folder_code": {
+            "type": "string",
+            "enum": ["00", "01", "02", "03", "04", "05", "06", "07"]
+          },
+          "primary_folder_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

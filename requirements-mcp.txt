@@ -1,0 +1,3 @@
+# Official MCP Python SDK; stay on the stable v1 protocol implementation.
+-r requirements.txt
+mcp==1.30.0

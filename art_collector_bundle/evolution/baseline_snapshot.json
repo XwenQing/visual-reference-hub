@@ -1,0 +1,827 @@
+{
+  "schema_version": "1.0.0",
+  "captured_at": "2026-12-02T01:11:00+08:00",
+  "eagle_version": "4.0.0",
+  "root_folder": {
+    "id": "MX1GYT94L9TL4",
+    "name": "画师日更",
+    "direct_items": 0
+  },
+  "summary": {
+    "total_items": 330,
+    "production_items_excluding_test_probes": 328,
+    "test_probe_item_ids": [
+      "MX1VLUFCJOJBZ",
+      "MX1VKL2OB51T4"
+    ],
+    "multi_folder_items": 0,
+    "unique_authors_tagged": 163,
+    "items_with_verified_author_tag": 276,
+    "items_without_author_tag": 54,
+    "unique_nonempty_source_urls": 248,
+    "duplicate_url_groups": 54,
+    "items_sharing_duplicate_urls": 134,
+    "star_ratings": {
+      "unset": 330
+    }
+  },
+  "folder_distribution": [
+    {
+      "folder_id": "MX1GYT9DLP8LG",
+      "folder_name": "00 待分类",
+      "item_count": 7,
+      "share_pct": 2.12,
+      "extensions": {
+        "jpg": 7
+      },
+      "source_domains": {
+        "www.pixiv.net": 1,
+        "<empty>": 2,
+        "x.com": 4
+      },
+      "median_width": 1111,
+      "median_height": 1600,
+      "median_size_kb": 298.9
+    },
+    {
+      "folder_id": "MX1GYTB1CNGZ1",
+      "folder_name": "01 场景环境",
+      "item_count": 118,
+      "share_pct": 35.76,
+      "extensions": {
+        "jpg": 112,
+        "png": 6
+      },
+      "source_domains": {
+        "www.artstation.com": 35,
+        "www.pixiv.net": 23,
+        "weibo.com": 9,
+        "x.com": 28,
+        "www.xiaohongshu.com": 23
+      },
+      "median_width": 1920,
+      "median_height": 1176,
+      "median_size_kb": 730.3
+    },
+    {
+      "folder_id": "MX1GYTCIU7N3U",
+      "folder_name": "02 角色与二次元",
+      "item_count": 138,
+      "share_pct": 41.82,
+      "extensions": {
+        "jpg": 132,
+        "png": 6
+      },
+      "source_domains": {
+        "www.pixiv.net": 14,
+        "weibo.com": 49,
+        "x.com": 62,
+        "www.artstation.com": 3,
+        "www.xiaohongshu.com": 10
+      },
+      "median_width": 1920,
+      "median_height": 1920,
+      "median_size_kb": 830.0
+    },
+    {
+      "folder_id": "MX1GYTCWC7UP4",
+      "folder_name": "03 道具与载具",
+      "item_count": 7,
+      "share_pct": 2.12,
+      "extensions": {
+        "jpg": 7
+      },
+      "source_domains": {
+        "www.pixiv.net": 1,
+        "x.com": 2,
+        "www.artstation.com": 3,
+        "www.xiaohongshu.com": 1
+      },
+      "median_width": 2480,
+      "median_height": 2367,
+      "median_size_kb": 1053.5
+    },
+    {
+      "folder_id": "MX1GYTD2T6B1Q",
+      "folder_name": "04 光影与色彩",
+      "item_count": 23,
+      "share_pct": 6.97,
+      "extensions": {
+        "jpg": 19,
+        "png": 4
+      },
+      "source_domains": {
+        "x.com": 13,
+        "www.xiaohongshu.com": 1,
+        "www.pixiv.net": 6,
+        "weibo.com": 3
+      },
+      "median_width": 1950,
+      "median_height": 1600,
+      "median_size_kb": 596.4
+    },
+    {
+      "folder_id": "MX1GYTD6J1K31",
+      "folder_name": "05 3D 材质与模型",
+      "item_count": 8,
+      "share_pct": 2.42,
+      "extensions": {
+        "jpg": 8
+      },
+      "source_domains": {
+        "x.com": 1,
+        "www.artstation.com": 5,
+        "weibo.com": 2
+      },
+      "median_width": 2021,
+      "median_height": 1440,
+      "median_size_kb": 642.2
+    },
+    {
+      "folder_id": "MX1GYTDBE1SKR",
+      "folder_name": "06 动效与分镜",
+      "item_count": 11,
+      "share_pct": 3.33,
+      "extensions": {
+        "jpg": 10,
+        "png": 1
+      },
+      "source_domains": {
+        "x.com": 8,
+        "weibo.com": 2,
+        "www.pixiv.net": 1
+      },
+      "median_width": 2012,
+      "median_height": 1748,
+      "median_size_kb": 772.9
+    },
+    {
+      "folder_id": "MX1GYTDFY76BG",
+      "folder_name": "07 平面与运营",
+      "item_count": 18,
+      "share_pct": 5.45,
+      "extensions": {
+        "jpg": 18
+      },
+      "source_domains": {
+        "x.com": 15,
+        "www.xiaohongshu.com": 1,
+        "weibo.com": 2
+      },
+      "median_width": 1249,
+      "median_height": 1367,
+      "median_size_kb": 583.7
+    }
+  ],
+  "format_and_resolution": {
+    "extensions": {
+      "jpg": 313,
+      "png": 17
+    },
+    "max_dimension_buckets": {
+      "2000-2999px": 75,
+      ">=4000px": 55,
+      "1000-1999px": 149,
+      "3000-3999px": 50,
+      "<1000px": 1
+    },
+    "aspect_ratios": {
+      "landscape": 186,
+      "portrait": 112,
+      "square_or_near_square": 32
+    },
+    "width_px": {
+      "min": 665,
+      "median": 1920,
+      "p90": 4096,
+      "max": 10677
+    },
+    "height_px": {
+      "min": 575,
+      "median": 1600,
+      "p90": 3582,
+      "max": 12000
+    },
+    "file_size_kb": {
+      "min": 64.3,
+      "median": 729.2,
+      "max": 28521.4
+    }
+  },
+  "source_domains": {
+    "www.pixiv.net": 46,
+    "<empty>": 2,
+    "x.com": 133,
+    "www.artstation.com": 46,
+    "weibo.com": 67,
+    "www.xiaohongshu.com": 36
+  },
+  "tag_conventions_observed": {
+    "platform_tags": {
+      "Pixiv": 46,
+      "X": 133,
+      "ArtStation": 46,
+      "微博": 67,
+      "小红书": 36
+    },
+    "date_tags": {
+      "2026-12-01": 85,
+      "2026-11-29": 184,
+      "2026-11-30": 59
+    },
+    "dimension_match_tags": {
+      "环境": 253,
+      "光线": 325,
+      "情绪": 324,
+      "构图": 327,
+      "主体": 315,
+      "画风": 322
+    },
+    "optional_ip_tags": {
+      "黑神话": 13,
+      "原神": 7,
+      "星穹铁道": 3,
+      "鸣潮": 6,
+      "明日方舟": 2
+    },
+    "top_20_authors": [
+      {
+        "author": "杨奇",
+        "count": 17
+      },
+      {
+        "author": "Zeen Chin",
+        "count": 6
+      },
+      {
+        "author": "Punishing: Gray Raven",
+        "count": 6
+      },
+      {
+        "author": "WLOP",
+        "count": 6
+      },
+      {
+        "author": "尹志扬",
+        "count": 6
+      },
+      {
+        "author": "Wuthering Waves",
+        "count": 5
+      },
+      {
+        "author": "wasabri",
+        "count": 4
+      },
+      {
+        "author": "One Pixel Brush",
+        "count": 4
+      },
+      {
+        "author": "Jonny Sun @294106513Jonny",
+        "count": 4
+      },
+      {
+        "author": "Lifeline",
+        "count": 4
+      },
+      {
+        "author": "米山 舞 Yoneyama Mai",
+        "count": 4
+      },
+      {
+        "author": "Honkai: Star Rail",
+        "count": 4
+      },
+      {
+        "author": "白川柏川",
+        "count": 4
+      },
+      {
+        "author": "Oleg Bercea",
+        "count": 4
+      },
+      {
+        "author": "LeoLiArt",
+        "count": 3
+      },
+      {
+        "author": "ふじたりあん(藤田将)",
+        "count": 3
+      },
+      {
+        "author": "fjsmu（ふじしむ）",
+        "count": 3
+      },
+      {
+        "author": "banishment",
+        "count": 3
+      },
+      {
+        "author": "ZhuoY",
+        "count": 3
+      },
+      {
+        "author": "韩孟定",
+        "count": 3
+      }
+    ]
+  },
+  "annotation_patterns_observed": {
+    "作者 | 来源": 276,
+    "empty": 2,
+    "来源": 23,
+    "转载 | 来源": 6,
+    "来源 | 转载": 22,
+    "来源 | 画面签名": 1
+  },
+  "golden_calibration_samples": [
+    {
+      "item_id": "MX415I548GU71",
+      "folder_id": "MX1GYT9DLP8LG",
+      "folder_name": "00 待分类",
+      "calibration_role": "representative",
+      "name": "150591431_p0",
+      "ext": "jpg",
+      "width": 2048,
+      "height": 1131,
+      "size_bytes": 286473,
+      "source_domain": "www.pixiv.net",
+      "source_url": "https://www.pixiv.net/artworks/150591431",
+      "tags": [
+        "作者:まころん",
+        "平台:Pixiv",
+        "日期:2026-12-01",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX1WUIGVYAUK2",
+      "folder_id": "MX1GYT9DLP8LG",
+      "folder_name": "00 待分类",
+      "calibration_role": "representative",
+      "name": "沼泽 灰度场景概念",
+      "ext": "jpg",
+      "width": 1111,
+      "height": 1600,
+      "size_bytes": 306027,
+      "source_domain": "x.com",
+      "source_url": "https://x.com/wasabrii_/status/2124927152307032227",
+      "tags": [
+        "作者:wasabri",
+        "平台:X",
+        "日期:2026-11-29",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZQIR4BF3H",
+      "folder_id": "MX1GYTB1CNGZ1",
+      "folder_name": "01 场景环境",
+      "calibration_role": "representative",
+      "name": "XgAP80_1",
+      "ext": "jpg",
+      "width": 1920,
+      "height": 879,
+      "size_bytes": 402730,
+      "source_domain": "www.artstation.com",
+      "source_url": "https://www.artstation.com/artwork/XgAP80",
+      "tags": [
+        "作者:Marius Villard",
+        "平台:ArtStation",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZQIQ8N8RK",
+      "folder_id": "MX1GYTB1CNGZ1",
+      "folder_name": "01 场景环境",
+      "calibration_role": "representative",
+      "name": "109241206_p0",
+      "ext": "jpg",
+      "width": 2000,
+      "height": 1433,
+      "size_bytes": 2485271,
+      "source_domain": "www.pixiv.net",
+      "source_url": "https://www.pixiv.net/artworks/109241206",
+      "tags": [
+        "作者:コタチユウ",
+        "平台:Pixiv",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZTMX2SMY6",
+      "folder_id": "MX1GYTCIU7N3U",
+      "folder_name": "02 角色与二次元",
+      "calibration_role": "representative",
+      "name": "78483590_p0",
+      "ext": "jpg",
+      "width": 2560,
+      "height": 1440,
+      "size_bytes": 1855139,
+      "source_domain": "www.pixiv.net",
+      "source_url": "https://www.pixiv.net/artworks/78483590",
+      "tags": [
+        "作者:陳ギWayneChan",
+        "平台:Pixiv",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZTMRMEFZI",
+      "folder_id": "MX1GYTCIU7N3U",
+      "folder_name": "02 角色与二次元",
+      "calibration_role": "representative",
+      "name": "3017055187_RtUqixtgg_1",
+      "ext": "jpg",
+      "width": 4096,
+      "height": 2304,
+      "size_bytes": 12277293,
+      "source_domain": "weibo.com",
+      "source_url": "https://weibo.com/3017055187/RtUqixtgg",
+      "tags": [
+        "作者:白天Hally",
+        "平台:微博",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZV6V3UDLH",
+      "folder_id": "MX1GYTCWC7UP4",
+      "folder_name": "03 道具与载具",
+      "calibration_role": "representative",
+      "name": "56954087_p0",
+      "ext": "jpg",
+      "width": 4961,
+      "height": 3508,
+      "size_bytes": 6626176,
+      "source_domain": "www.pixiv.net",
+      "source_url": "https://www.pixiv.net/artworks/56954087",
+      "tags": [
+        "作者:Ennuishao",
+        "平台:Pixiv",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZV6U0XJ7G",
+      "folder_id": "MX1GYTCWC7UP4",
+      "folder_name": "03 道具与载具",
+      "calibration_role": "representative",
+      "name": "Aetas_Memoria_274077_1",
+      "ext": "jpg",
+      "width": 3394,
+      "height": 2400,
+      "size_bytes": 1078781,
+      "source_domain": "x.com",
+      "source_url": "https://x.com/Aetas_Memoria/status/2127065074284274077",
+      "tags": [
+        "作者:Celestial Sentinel @Aetas_Memoria",
+        "平台:X",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZS2RDH0IO",
+      "folder_id": "MX1GYTD2T6B1Q",
+      "folder_name": "04 光影与色彩",
+      "calibration_role": "representative",
+      "name": "VelvetReptile_176595_1",
+      "ext": "jpg",
+      "width": 2400,
+      "height": 1100,
+      "size_bytes": 1329819,
+      "source_domain": "x.com",
+      "source_url": "https://x.com/VelvetReptile/status/2127705387143176595",
+      "tags": [
+        "作者:Bayram Zengin @VelvetReptile",
+        "平台:X",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4158TK4OJE6",
+      "folder_id": "MX1GYTD2T6B1Q",
+      "folder_name": "04 光影与色彩",
+      "calibration_role": "representative",
+      "name": "6ae44d15000000002703037c_1",
+      "ext": "jpg",
+      "width": 1998,
+      "height": 1080,
+      "size_bytes": 282591,
+      "source_domain": "www.xiaohongshu.com",
+      "source_url": "https://www.xiaohongshu.com/explore/6ae44d15000000002703037c",
+      "tags": [
+        "作者:Sergei Panin",
+        "平台:小红书",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX415ADF3VUM0",
+      "folder_id": "MX1GYTD6J1K31",
+      "folder_name": "05 3D 材质与模型",
+      "calibration_role": "representative",
+      "name": "TomHick2144474_348894_1",
+      "ext": "jpg",
+      "width": 3840,
+      "height": 2160,
+      "size_bytes": 780951,
+      "source_domain": "x.com",
+      "source_url": "https://x.com/TomHick21444748/status/2127144735366348894",
+      "tags": [
+        "作者:Tom Hicks @TomHick21444748",
+        "平台:X",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX2R8P7UOCMOH",
+      "folder_id": "MX1GYTD6J1K31",
+      "folder_name": "05 3D 材质与模型",
+      "calibration_role": "representative",
+      "name": "as07_ben-erdt-druidset-5040-2160-a",
+      "ext": "jpg",
+      "width": 3840,
+      "height": 1646,
+      "size_bytes": 721855,
+      "source_domain": "www.artstation.com",
+      "source_url": "https://www.artstation.com/artwork/qeEvND",
+      "tags": [
+        "作者:Ben Erdt",
+        "平台:ArtStation",
+        "日期:2026-11-30",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX415F1FXCN0E",
+      "folder_id": "MX1GYTDBE1SKR",
+      "folder_name": "06 动效与分镜",
+      "calibration_role": "representative",
+      "name": "bintangbesar31_062665_1",
+      "ext": "jpg",
+      "width": 3052,
+      "height": 1748,
+      "size_bytes": 679515,
+      "source_domain": "x.com",
+      "source_url": "https://x.com/bintangbesar31/status/2127062893460062665",
+      "tags": [
+        "作者:Bintang Besar X @bintangbesar31",
+        "平台:X",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX2R8KJA0QU3V",
+      "folder_id": "MX1GYTDBE1SKR",
+      "folder_name": "06 动效与分镜",
+      "calibration_role": "representative",
+      "name": "wb18_4_008lgPsGgy1ijdh6q8l3ij31hc0u01kx",
+      "ext": "jpg",
+      "width": 1920,
+      "height": 1080,
+      "size_bytes": 1053128,
+      "source_domain": "weibo.com",
+      "source_url": "https://weibo.com/7643376782/RsZSP5R0w",
+      "tags": [
+        "平台:微博",
+        "日期:2026-11-30",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "来源",
+      "has_verified_author": false
+    },
+    {
+      "item_id": "MX4VZWQU7Y33L",
+      "folder_id": "MX1GYTDFY76BG",
+      "folder_name": "07 平面与运营",
+      "calibration_role": "representative",
+      "name": "PGR_GLOBAL_842443_1",
+      "ext": "jpg",
+      "width": 1080,
+      "height": 1920,
+      "size_bytes": 322481,
+      "source_domain": "x.com",
+      "source_url": "https://x.com/PGR_GLOBAL/status/2127643864550842443",
+      "tags": [
+        "作者:Punishing: Gray Raven @PGR_GLOBAL",
+        "平台:X",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX2R8NNYB1UF1",
+      "folder_id": "MX1GYTDFY76BG",
+      "folder_name": "07 平面与运营",
+      "calibration_role": "representative",
+      "name": "h05_1",
+      "ext": "jpg",
+      "width": 1095,
+      "height": 1080,
+      "size_bytes": 254942,
+      "source_domain": "www.xiaohongshu.com",
+      "source_url": "https://www.xiaohongshu.com/explore/6781f58100000000180101fa",
+      "tags": [
+        "作者:Zk",
+        "平台:小红书",
+        "日期:2026-11-30",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZQIP22IGO",
+      "folder_id": "MX1GYTB1CNGZ1",
+      "folder_name": "01 场景环境",
+      "calibration_role": "repost_unknown_author_pattern",
+      "name": "5236174869_RsGs1qhdC_1",
+      "ext": "jpg",
+      "width": 2300,
+      "height": 1045,
+      "size_bytes": 1037034,
+      "source_domain": "weibo.com",
+      "source_url": "https://weibo.com/5236174869/RsGs1qhdC",
+      "tags": [
+        "作者:Pengzhen Zhang（Zpz）（转载：DRock-Art）",
+        "平台:微博",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZQIPQ80Y6",
+      "folder_id": "MX1GYTB1CNGZ1",
+      "folder_name": "01 场景环境",
+      "calibration_role": "duplicate_url_multi_image_keep_both",
+      "name": "1986967605_RtVjhi2wR_2",
+      "ext": "jpg",
+      "width": 3840,
+      "height": 1640,
+      "size_bytes": 4950688,
+      "source_domain": "weibo.com",
+      "source_url": "https://weibo.com/1986967605/RtVjhi2wR",
+      "tags": [
+        "作者:LeoLiArt",
+        "平台:微博",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    },
+    {
+      "item_id": "MX4VZQIPDOPUU",
+      "folder_id": "MX1GYTB1CNGZ1",
+      "folder_name": "01 场景环境",
+      "calibration_role": "duplicate_url_multi_image_keep_both",
+      "name": "1986967605_RtVjhi2wR_3",
+      "ext": "jpg",
+      "width": 3840,
+      "height": 1640,
+      "size_bytes": 4524789,
+      "source_domain": "weibo.com",
+      "source_url": "https://weibo.com/1986967605/RtVjhi2wR",
+      "tags": [
+        "作者:LeoLiArt",
+        "平台:微博",
+        "日期:2026-12-01",
+        "匹配:主体",
+        "匹配:环境",
+        "匹配:光线",
+        "匹配:情绪",
+        "匹配:构图",
+        "匹配:画风"
+      ],
+      "annotation_pattern": "作者 | 来源",
+      "has_verified_author": true
+    }
+  ]
+}

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-import fcntl
+from file_lock import lock_file, unlock_file
 import hashlib
 import json
 import os
@@ -35,6 +35,7 @@ _IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "tif", 
 _IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "GIF", "BMP", "AVIF", "TIFF"}
 _PAGE_SIZE = 200
 _MAX_ITEMS = 2000
+_VISUAL_COMPARE_SECONDS = 20.0
 _JSON_LIMIT = 16 * 1024 * 1024
 _SECRET_QUERY = {"token", "access_token", "api_key", "apikey", "key", "password", "auth", "signature"}
 _CLEAR_CONFIRM_SECONDS = 1.0
@@ -270,27 +271,35 @@ class EagleCollections:
                     known[identifier] = source_item
         return known
 
+    def _scan_items(self, snapshot: _Snapshot, folder_ids: list[str] | None = None) -> tuple[list[Any], bool]:
+        # Eagle 4.0.0 treats offset as a page number, whereas some integrations
+        # treat it as a record offset. One bounded request avoids that ambiguity.
+        params: dict[str, Any] = {"limit": _MAX_ITEMS, "offset": 0, "orderBy": "-CREATEDATE"}
+        if folder_ids is not None:
+            params["folders"] = ",".join(folder_ids)
+        self._assert_path(snapshot.path)
+        rows = self.client._request("GET", "/api/item/list", params=params)
+        if not isinstance(rows, list):
+            raise EagleError("Eagle 图片列表格式不正确。")
+        self._assert_path(snapshot.path)
+        # A response of exactly the documented default page size can also mean
+        # this Eagle version silently capped our requested limit. Be conservative
+        # instead of calling an unverified 200-row response the complete library.
+        truncated = len(rows) >= _MAX_ITEMS or len(rows) == _PAGE_SIZE
+        return rows[:_MAX_ITEMS], truncated
+
     def _items(self, snapshot: _Snapshot, folder_ids: list[str]) -> tuple[list[dict[str, Any]], bool]:
         scope = set(folder_ids)
         found: dict[str, dict[str, Any]] = {}
-        for offset in range(0, _MAX_ITEMS, _PAGE_SIZE):
-            self._assert_path(snapshot.path)
-            rows = self.client._request("GET", "/api/item/list", params={
-                "folders": ",".join(folder_ids), "limit": _PAGE_SIZE, "offset": offset, "orderBy": "-CREATEDATE",
-            })
-            if not isinstance(rows, list):
-                raise EagleError("Eagle 图片列表格式不正确。")
-            self._assert_path(snapshot.path)
-            for row in rows[:_PAGE_SIZE]:
-                if not isinstance(row, dict) or row.get("isDeleted") or _text(row.get("ext")).lower().lstrip(".") not in _IMAGE_EXTENSIONS:
-                    continue
-                identifier = _safe_id(row.get("id"))
-                membership = row.get("folders")
-                if identifier and isinstance(membership, list) and scope.intersection(folder for folder in membership if isinstance(folder, str)):
-                    found.setdefault(identifier, {**row, "folders": [folder for folder in membership if _safe_id(folder)]})
-            if len(rows) < _PAGE_SIZE:
-                return list(found.values()), False
-        return list(found.values()), True
+        rows, truncated = self._scan_items(snapshot, folder_ids)
+        for row in rows:
+            if not isinstance(row, dict) or row.get("isDeleted") or _text(row.get("ext")).lower().lstrip(".") not in _IMAGE_EXTENSIONS:
+                continue
+            identifier = _safe_id(row.get("id"))
+            membership = row.get("folders")
+            if identifier and isinstance(membership, list) and scope.intersection(folder for folder in membership if isinstance(folder, str)):
+                found.setdefault(identifier, {**row, "folders": [folder for folder in membership if _safe_id(folder)]})
+        return list(found.values()), truncated
 
     @staticmethod
     def _media_url(identifier: str, key: str, thumbnail: bool) -> str:
@@ -365,9 +374,316 @@ class EagleCollections:
         self._assert_path(snapshot.path)
         return {"library_name": snapshot.name, "library_key": snapshot.key, "collections": selected, "folders": snapshot.roots, "truncated": truncated}
 
-    def detail(self, folder_id: str) -> dict[str, Any]:
+    def search(self, query: str, library_key: str = "", limit: int = 60, offset: int = 0) -> dict[str, Any]:
+        """Search native images across the current library, without saving reads.
+
+        ``total`` covers only the scanned records. Reaching the scan cap or an
+        ambiguous default-size response leaves ``truncated`` true.
+        ``has_more`` refers only to pagination of the matches already found.
+        """
+        if not isinstance(query, str) or not query.strip() or len(query.strip()) > 200:
+            raise EagleError("搜索关键词不能为空，且最多为 200 个字符。")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
+            raise EagleError("搜索每页数量必须为 1 到 200 的整数。")
+        if not isinstance(offset, int) or isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise EagleError("搜索分页起点必须为 0 到 10000 的整数。")
+        query = query.strip()
+        terms = query.casefold().split()
+        snapshot = self._snapshot(library_key)
+        found: dict[str, dict[str, Any]] = {}
+        rows, truncated = self._scan_items(snapshot)
+        scanned_count = len(rows)
+        for row in rows:
+            if not isinstance(row, dict) or row.get("isDeleted") or _text(row.get("ext")).lower().lstrip(".") not in _IMAGE_EXTENSIONS:
+                continue
+            identifier = _safe_id(row.get("id"))
+            if not identifier:
+                continue
+            raw_folders = row.get("folders")
+            folders = list(dict.fromkeys(folder for folder in raw_folders if _safe_id(folder))) if isinstance(raw_folders, list) else []
+            if identifier in found:
+                found[identifier]["folders"] = list(dict.fromkeys(found[identifier]["folders"] + folders))
+            else:
+                found[identifier] = {**row, "folders": folders}
+
+        known = self._known(snapshot)
+        preferred_ids = set(snapshot.nodes)
+        matches = []
+        for row in found.values():
+            item = self._normalize_item(row, snapshot, known, preferred_ids)
+            memberships = []
+            for identifier in row["folders"]:
+                node = snapshot.nodes.get(identifier)
+                if node is None:
+                    continue
+                names = [node["name"]]
+                parent = node["parent_id"]
+                while parent:
+                    ancestor = snapshot.nodes[parent]
+                    names.append(ancestor["name"])
+                    parent = ancestor["parent_id"]
+                memberships.append({"id": identifier, "name": node["name"], "path": " / ".join(reversed(names))})
+            item["memberships"] = memberships
+            searchable = "\n".join([item["title"], *item["tags"], item["reason"], item["category"],
+                                    *(membership["path"] for membership in memberships)]).casefold()
+            if all(term in searchable for term in terms):
+                matches.append(item)
+        self._assert_path(snapshot.path)
+        total = len(matches)
+        return {"library_name": snapshot.name, "library_key": snapshot.key, "query": query,
+                "items": matches[offset:offset + limit], "total": total, "offset": offset, "limit": limit,
+                "has_more": offset + limit < total, "truncated": truncated, "scanned_count": scanned_count}
+
+    @staticmethod
+    def _visual_text_score(item: dict[str, Any], text: str, memberships: list[dict[str, Any]]) -> tuple[float, list[str]]:
+        """Score optional words against user-editable Eagle metadata.
+
+        Title and tags are deliberately weighted above the AI reason and folder
+        path.  A matching term only contributes once, so a long annotation cannot
+        drown out a concise title match.
+        """
+        terms = [term for term in re.split(r"\s+", text.casefold().strip()) if term]
+        if not terms:
+            return 0.0, []
+        fields = [
+            ("标题", _text(item.get("title")).casefold(), 1.0),
+            ("标签", " ".join(item.get("tags", [])).casefold(), 0.88),
+            ("备注", _text(item.get("reason")).casefold(), 0.72),
+            ("合集路径", " ".join(_text(row.get("path")) for row in memberships).casefold(), 0.62),
+            ("分类", _text(item.get("category")).casefold(), 0.62),
+        ]
+        score = 0.0
+        reasons: list[str] = []
+        for term in terms:
+            hit = next(((label, weight) for label, value, weight in fields if term in value), None)
+            if hit:
+                score += hit[1]
+                reasons.append(f"{hit[0]}命中：{term}")
+        return score / len(terms), reasons
+
+    @staticmethod
+    def _visual_original_path(library_path: str, row: dict[str, Any]) -> Path | None:
+        """Locate an original from a list row within its own Eagle directory.
+
+        This avoids a separate item-info request for every scanned image while
+        applying the same item ownership boundary as the public media route.
+        """
+        try:
+            identifier = _identifier(row.get("id"))
+            library = Path(library_path).resolve(strict=True)
+            images = library / "images"
+            item_dir = images / f"{identifier}.info"
+            # A linked item directory could point to a different Eagle item,
+            # even when its target remains inside the current library.
+            if images.is_symlink() or item_dir.is_symlink() or not item_dir.is_dir():
+                return None
+            resolved_dir = item_dir.resolve(strict=True)
+            if not resolved_dir.is_relative_to(library) or resolved_dir != item_dir:
+                return None
+            supplied = row.get("path") or row.get("filePath")
+            if isinstance(supplied, str) and supplied:
+                candidate = Path(supplied).expanduser()
+            else:
+                name = _text(row.get("name"), 500)
+                extension = _text(row.get("ext")).lower().lstrip(".")
+                if not name or Path(name).name != name or name in {".", ".."} or extension not in _IMAGE_EXTENSIONS:
+                    return None
+                candidate = item_dir / (name if name.lower().endswith("." + extension) else name + "." + extension)
+                if not candidate.is_file():
+                    alternatives = [path for path in item_dir.iterdir()
+                                    if path.is_file() and path.suffix.lower().lstrip(".") == extension
+                                    and "thumbnail" not in path.stem.lower()]
+                    if len(alternatives) == 1:
+                        candidate = alternatives[0]
+            try:
+                raw_exists = candidate.exists()
+            except OSError:
+                raw_exists = False
+            if not raw_exists:
+                candidate = Path(unquote(str(candidate)))
+            resolved = candidate.resolve(strict=True)
+            if not resolved.is_relative_to(resolved_dir) or not resolved.is_file() or resolved.suffix.lower().lstrip(".") not in _IMAGE_EXTENSIONS:
+                return None
+            return resolved
+        except (EagleError, OSError, ValueError, RuntimeError):
+            return None
+
+    @staticmethod
+    def _visual_thumbnail_path(original: Path) -> Path | None:
+        """Use an existing native thumbnail from this item's own directory."""
+        try:
+            item_dir = original.parent
+            def candidates():
+                # The usual filename resolves immediately, without listing all
+                # 2,000 item directories on every search.
+                for extension in ("png", "jpg", "jpeg", "webp"):
+                    yield item_dir / (original.stem + "_thumbnail." + extension)
+                yield from sorted(path for path in item_dir.iterdir()
+                                  if "thumbnail" in path.stem.lower()
+                                  and path.suffix.lower().lstrip(".") in _IMAGE_EXTENSIONS)
+
+            for path in candidates():
+                if not path.is_file():
+                    continue
+                resolved = path.resolve(strict=True)
+                if resolved.is_relative_to(item_dir) and resolved != original:
+                    return resolved
+        except (OSError, ValueError, RuntimeError):
+            pass
+        return None
+
+    def visual_search(
+        self,
+        image_path: str | Path | None = None,
+        text: str = "",
+        library_key: str = "",
+        limit: int = 60,
+        offset: int = 0,
+        image_paths: list[str | Path] | None = None,
+    ) -> dict[str, Any]:
+        """Recall Eagle images by Pillow features and optional metadata text.
+
+        This is intentionally a bounded, read-only scan.  It provides the
+        interface consumed by the first visual-search API; a later SQLite index
+        can replace the scan while preserving this response shape. Multiple
+        query images share one candidate scan and use their mean similarity.
+        """
+        if image_paths is not None and image_path is not None:
+            raise EagleError("image_path 与 image_paths 不能同时提供。")
+        if image_paths is not None and (not isinstance(image_paths, list) or not 1 <= len(image_paths) <= 4):
+            raise EagleError("请提供 1 到 4 张查询图片。")
+        query_paths = list(image_paths) if image_paths is not None else ([image_path] if image_path is not None else [])
+        if not query_paths and (not isinstance(text, str) or not text.strip()):
+            raise EagleError("请上传图片或填写搜索描述。")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
+            raise EagleError("搜索每页数量必须为 1 到 200 的整数。")
+        if not isinstance(offset, int) or isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise EagleError("搜索分页起点必须为 0 到 10000 的整数。")
+        if not isinstance(text, str) or len(text.strip()) > 200:
+            raise EagleError("搜索描述不能为空，且最多为 200 个字符。")
+
+        try:
+            from image_features import ImageInputError, extract_features, similarity
+            query_features = [extract_features(path) for path in query_paths]
+        except ImageInputError as exc:
+            raise EagleError(str(exc)) from None
+
+        snapshot = self._snapshot(library_key)
+        found: dict[str, dict[str, Any]] = {}
+        rows, truncated = self._scan_items(snapshot)
+        scanned_count = len(rows)
+        for row in rows:
+            if not isinstance(row, dict) or row.get("isDeleted") or _text(row.get("ext")).lower().lstrip(".") not in _IMAGE_EXTENSIONS:
+                continue
+            identifier = _safe_id(row.get("id"))
+            if not identifier:
+                continue
+            raw_folders = row.get("folders")
+            folders = list(dict.fromkeys(folder for folder in raw_folders if _safe_id(folder))) if isinstance(raw_folders, list) else []
+            if identifier in found:
+                found[identifier]["folders"] = list(dict.fromkeys(found[identifier]["folders"] + folders))
+            else:
+                found[identifier] = {**row, "folders": folders}
+
+        known = self._known(snapshot)
+        preferred_ids = set(snapshot.nodes)
+        matches: list[dict[str, Any]] = []
+        visual_count = 0
+        thumbnail_count = 0
+        processed_count = 0
+        comparison_deadline = time.monotonic() + _VISUAL_COMPARE_SECONDS if query_features else None
+        for row in found.values():
+            # The first comparison is always attempted. Subsequent candidates
+            # stop at the budget so cold searches remain responsive; metadata
+            # has already been scanned, giving a truthful candidate denominator.
+            if comparison_deadline is not None and processed_count and time.monotonic() >= comparison_deadline:
+                break
+            processed_count += 1
+            item = self._normalize_item(row, snapshot, known, preferred_ids)
+            memberships: list[dict[str, Any]] = []
+            for identifier in row["folders"]:
+                node = snapshot.nodes.get(identifier)
+                if node is None:
+                    continue
+                names = [node["name"]]
+                parent = node["parent_id"]
+                while parent and parent in snapshot.nodes:
+                    ancestor = snapshot.nodes[parent]
+                    names.append(ancestor["name"])
+                    parent = ancestor["parent_id"]
+                memberships.append({"id": identifier, "name": node["name"], "path": " / ".join(reversed(names))})
+            item["memberships"] = memberships
+            text_score, reasons = self._visual_text_score(item, text, memberships)
+            visual_score = 0.0
+            per_image_scores: list[float] = []
+            if query_features:
+                candidate_path = self._visual_original_path(snapshot.path, row)
+                if candidate_path is None:
+                    continue
+                thumbnail_path = self._visual_thumbnail_path(candidate_path)
+                try:
+                    if thumbnail_path is not None:
+                        try:
+                            features = extract_features(thumbnail_path, original_path=candidate_path)
+                            thumbnail_count += 1
+                        except ImageInputError:
+                            features = extract_features(candidate_path)
+                    else:
+                        features = extract_features(candidate_path)
+                    per_image_scores = [similarity(query, features) for query in query_features]
+                    visual_score = sum(per_image_scores) / len(per_image_scores)
+                except ImageInputError:
+                    # Missing or corrupt originals have no visual score. They
+                    # must not appear as apparent low-similarity search results.
+                    continue
+                visual_count += 1
+            if query_features and text.strip():
+                score = 0.70 * visual_score + 0.30 * text_score
+            elif query_features:
+                score = visual_score
+            else:
+                score = text_score
+                if score <= 0:
+                    continue
+            if visual_score >= 0.86:
+                reasons.insert(0, "图片高度相似")
+            elif visual_score >= 0.65:
+                reasons.insert(0, "图片视觉相似")
+            item["similarity_score"] = round(float(score), 4)
+            item["visual_score"] = round(float(visual_score), 4)
+            item["text_score"] = round(float(text_score), 4)
+            if query_features:
+                item["per_image_scores"] = [round(float(value), 4) for value in per_image_scores]
+            item["match_reasons"] = reasons[:8]
+            matches.append(item)
+        self._assert_path(snapshot.path)
+        matches.sort(key=lambda value: (-value["similarity_score"], value.get("title", "").casefold(), value["id"]))
+        total = len(matches)
+        unprocessed_count = len(found) - processed_count
+        return {
+            "library_name": snapshot.name,
+            "library_key": snapshot.key,
+            "query": text.strip(),
+            "items": matches[offset:offset + limit],
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "has_more": offset + limit < total,
+            "truncated": truncated or unprocessed_count > 0,
+            "scanned_count": scanned_count,
+            "candidate_count": len(found),
+            "visual_count": visual_count,
+            "thumbnail_count": thumbnail_count,
+            "original_count": visual_count - thumbnail_count,
+            "skipped_count": processed_count - visual_count if query_features else 0,
+            "unprocessed_count": unprocessed_count,
+            "mode": "image_text" if query_features and text.strip() else ("image" if query_features else "text"),
+            "query_image_count": len(query_features),
+        }
+
+    def detail(self, folder_id: str, library_key: str = "") -> dict[str, Any]:
         identifier = _identifier(folder_id)
-        snapshot = self._snapshot()
+        snapshot = self._snapshot(expected_key=library_key)
         if identifier not in snapshot.nodes:
             raise EagleError("这个 Eagle 文件夹已不存在；请刷新收藏页。")
         node = snapshot.nodes[identifier]
@@ -390,12 +706,12 @@ class EagleCollections:
     @contextmanager
     def _metadata_lock(self):
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        with (self.data_dir / ".eagle-collections.lock").open("a", encoding="utf-8") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with (self.data_dir / ".eagle-collections.lock").open("a+b") as lock:
+            lock_file(lock)
             try:
                 yield
             finally:
-                fcntl.flock(lock, fcntl.LOCK_UN)
+                unlock_file(lock)
 
     def register(self, folder_id: str, library_key: str = "") -> dict[str, Any]:
         """Register an explicitly selected/imported/created folder, never on reads."""
@@ -529,6 +845,10 @@ class EagleCollections:
         actual = _number(current.get("star")) > 0
         if actual != starred:
             raise EagleError("Eagle 尚未确认标星修改；请刷新图片后检查。")
+        self._last_starred_meta = {
+            "title": _text(current.get("name"), 120),
+            "tags": [t for t in (current.get("tags") or []) if isinstance(t, str)][:8],
+        }
         return {"id": identifier, "eagle_item_id": identifier, "starred": actual}
 
     def _clear_falsy(self, kind: str, identifier: str, snapshot: _Snapshot) -> None:

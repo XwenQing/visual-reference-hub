@@ -62,6 +62,45 @@ def test_eagle_unavailable_does_not_return_success(collection_api):
     assert response.json()['detail'] == '无法连接 Eagle'
 
 
+def test_cross_collection_search_forwards_query_library_and_pagination(collection_api):
+    client, eagle, _ = collection_api
+    result = {'library_name': '素材库', 'library_key': 'lib', 'query': '红色 包装',
+              'items': [{'id': 'one', 'memberships': [{'id': 'child', 'name': '包装', 'path': '项目 / 包装'}]}],
+              'total': 81, 'offset': 60, 'limit': 60, 'has_more': False, 'truncated': True, 'scanned_count': 2000}
+    eagle.search.return_value = result
+    response = client.get('/api/eagle/search', params={'q': '红色 包装', 'library_key': 'lib', 'limit': 60, 'offset': 60})
+    assert response.status_code == 200
+    assert response.json() == result
+    eagle.search.assert_called_once_with('红色 包装', library_key='lib', limit=60, offset=60)
+    eagle.create.assert_not_called()
+    eagle.star.assert_not_called()
+
+
+@pytest.mark.parametrize('params', [{}, {'q': ''}, {'q': 'x' * 201}, {'q': '包装', 'limit': 0},
+                                     {'q': '包装', 'limit': 201}, {'q': '包装', 'offset': -1},
+                                     {'q': '包装', 'offset': 10001}, {'q': '包装', 'library_key': 'x' * 101}])
+def test_cross_collection_search_rejects_invalid_query_parameters(collection_api, params):
+    client, eagle, _ = collection_api
+    assert client.get('/api/eagle/search', params=params).status_code == 422
+    eagle.search.assert_not_called()
+
+
+def test_cross_collection_search_reports_eagle_failure(collection_api):
+    from eagle_bridge import EagleError
+    client, eagle, _ = collection_api
+    eagle.search.side_effect = EagleError('Eagle 素材库已切换')
+    response = client.get('/api/eagle/search', params={'q': '包装', 'library_key': 'old'})
+    assert response.status_code == 400
+    assert response.json()['detail'] == 'Eagle 素材库已切换'
+
+
+def test_search_result_collection_jump_pins_library(collection_api):
+    client, eagle, _ = collection_api
+    eagle.detail.return_value = {'library_key': 'lib', 'folder': {'id': 'child'}}
+    assert client.get('/api/eagle/collections/child?library_key=lib').status_code == 200
+    eagle.detail.assert_called_once_with('child', library_key='lib')
+
+
 def test_eagle_media_uses_validated_manager_path_and_library_key(collection_api):
     client, eagle, directory = collection_api
     image = directory / 'fixture.png'

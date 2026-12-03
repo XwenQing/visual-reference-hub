@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import datetime
-import fcntl
+from file_lock import lock_file, unlock_file
 import hashlib
 import json
 import os
@@ -32,6 +32,8 @@ def _save(path: Path, state: dict) -> None:
         stream.flush()
         os.fsync(stream.fileno())
     temporary.replace(path)
+    if os.name == 'nt':
+        return  # The file was flushed; Windows does not expose POSIX directory fsync.
     descriptor = os.open(path.parent, os.O_RDONLY)
     try:
         os.fsync(descriptor)
@@ -42,15 +44,15 @@ def _save(path: Path, state: dict) -> None:
 @contextmanager
 def _locked(directory: Path):
     directory.mkdir(parents=True, exist_ok=True)
-    with (directory / "sync.lock").open("a", encoding="utf-8") as lock:
+    with (directory / "sync.lock").open("a+b") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_file(lock, blocking=False)
         except BlockingIOError:
             raise EagleError("这个参考集正在同步到 Eagle，请等待当前同步结束。") from None
         try:
             yield
         finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+            unlock_file(lock)
 
 
 def default_folder_name(job: dict) -> str:

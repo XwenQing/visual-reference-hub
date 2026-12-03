@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://art-collector.local/schemas/candidate.schema.json",
+  "title": "CandidateRecord",
+  "description": "Normalized artwork candidate discovered from a supported platform, tracking full-res download, dedupe/variant policy, classification, and Eagle Local API import state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "candidate_id",
+    "run_id",
+    "platform",
+    "source_url",
+    "author",
+    "collected_at",
+    "state",
+    "download",
+    "dedupe_and_variant",
+    "tags",
+    "annotation"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "candidate_id": {
+      "type": "string",
+      "pattern": "^cand_[a-z0-9_]+_[a-f0-9]{8,64}$",
+      "description": "Deterministic candidate identifier derived from platform + media/source fingerprint."
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "pixiv",
+        "x_twitter",
+        "artstation",
+        "xiaohongshu",
+        "weibo",
+        "pinterest",
+        "manual"
+      ]
+    },
+    "discovery_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["discovery_mode"],
+      "properties": {
+        "discovery_mode": {
+          "type": "string",
+          "enum": ["search", "artist_watchlist", "following_feed", "manual"]
+        },
+        "query_id": {
+          "type": ["string", "null"]
+        },
+        "query_text": {
+          "type": ["string", "null"]
+        },
+        "account_handle": {
+          "type": ["string", "null"]
+        },
+        "browser_session_type": {
+          "type": "string",
+          "enum": ["logged_in_human_browser", "manual_user_import"]
+        }
+      }
+    },
+    "source_url": {
+      "type": "string",
+      "description": "Original artwork post URL. Leave empty string only when genuinely unknown; never fabricate.",
+      "anyOf": [
+        { "const": "" },
+        { "type": "string", "format": "uri", "pattern": "^https?://" }
+      ]
+    },
+    "image_url": {
+      "type": "string",
+      "description": "Original full-resolution image URL observed in the browser session (empty string if local manual file).",
+      "anyOf": [
+        { "const": "" },
+        { "type": "string", "format": "uri", "pattern": "^https?://" }
+      ]
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "handle", "profile_url", "verified_from_source"],
+      "description": "Artist/studio metadata. Fields MUST be empty strings when unverified; never fabricate.",
+      "properties": {
+        "name": { "type": "string" },
+        "handle": { "type": "string" },
+        "profile_url": {
+          "anyOf": [
+            { "const": "" },
+            { "type": "string", "format": "uri", "pattern": "^https?://" }
+          ]
+        },
+        "verified_from_source": { "type": "boolean" }
+      }
+    },
+    "title": {
+      "type": "string"
+    },
+    "reposter": {
+      "type": ["string", "null"],
+      "description": "Optional reposter/curator handle when annotation uses 来源：<url>\\n转载：<reposter>; never fabricate."
+    },
+    "collected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "published_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "candidate",
+        "downloaded",
+        "scored",
+        "variant_resolved",
+        "rejected",
+        "variant_collapsed",
+        "pending",
+        "imported",
+        "verified",
+        "failed"
+      ]
+    },
+    "download": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "is_original_res"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "downloaded",
+            "failed",
+            "expired_url",
+            "blocked_captcha"
+          ]
+        },
+        "local_path": {
+          "type": ["string", "null"]
+        },
+        "file_size_bytes": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "phash": {
+          "type": ["string", "null"],
+          "pattern": "^[a-f0-9]{16,64}$",
+          "description": "Perceptual hash used only for same-artwork variant detection, never for dropping distinct source URLs."
+        },
+        "width": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "height": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "mime_type": {
+          "type": ["string", "null"]
+        },
+        "is_original_res": {
+          "type": "boolean"
+        },
+        "headers_used": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "referer_applied": { "type": "boolean" },
+            "referer_domain": { "type": ["string", "null"] }
+          }
+        },
+        "downloaded_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "error": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "dedupe_and_variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "duplicate_url_detected",
+        "duplicate_url_of",
+        "url_duplicate_policy",
+        "is_variant_representative"
+      ],
+      "properties": {
+        "duplicate_url_detected": {
+          "type": "boolean",
+          "description": "True if this source_url was seen before. Per user policy, duplicate URLs are KEPT, never auto-dropped."
+        },
+        "duplicate_url_of": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "url_duplicate_policy": {
+          "type": "string",
+          "const": "keep_both"
+        },
+        "variant_group_id": {
+          "type": ["string", "null"]
+        },
+        "is_variant_representative": {
+          "type": "boolean"
+        },
+        "collapsed_into_candidate_id": {
+          "type": ["string", "null"]
+        },
+        "variant_reason": {
+          "type": ["string", "null"],
+          "enum": [
+            null,
+            "crop",
+            "closeup",
+            "half_body",
+            "full_body",
+            "color_edit",
+            "repost_lower_res"
+          ]
+        }
+      }
+    },
+    "score_id": {
+      "type": ["string", "null"]
+    },
+    "target_folder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folder_code": {
+          "type": ["string", "null"],
+          "enum": [null, "00", "01", "02", "03", "04", "05", "06", "07"]
+        },
+        "folder_id": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "folder_name": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "annotation": {
+      "type": "string"
+    },
+    "rejection_reasons": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "eagle_import": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verified_in_eagle"],
+      "properties": {
+        "eagle_item_id": { "type": ["string", "null"] },
+        "import_method": {
+          "type": ["string", "null"],
+          "enum": [null, "addFromPath", "addFromPaths"]
+        },
+        "imported_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "verified_in_eagle": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
-CONFIG_PATH = ROOT / 'config' / 'ai.json'
+CONFIG_PATH = Path(os.getenv('REFERENCE_HUB_CONFIG', str(ROOT / 'config' / 'ai.json'))).expanduser().resolve()
 LOCK = threading.RLock()
 
 

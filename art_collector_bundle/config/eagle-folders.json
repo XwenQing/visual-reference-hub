@@ -1,0 +1,231 @@
+{
+  "schema_version": "1.0.0",
+  "verified_at": "2026-12-02T01:11:00+08:00",
+  "eagle_api": {
+    "base_url": "http://localhost:41595",
+    "app_version_verified": "4.0.0",
+    "build_version_verified": "20240821",
+    "platform": "darwin",
+    "auth_policy": "NEVER store or log apiToken in repository files. Read runtime token only from user environment or local Eagle preferences if an authenticated write endpoint requires it.",
+    "allowed_import_endpoints": [
+      "/api/item/addFromPath",
+      "/api/item/addFromPaths"
+    ],
+    "forbidden_import_endpoints": [
+      "/api/item/addFromURL",
+      "/api/item/addFromURLs"
+    ],
+    "forbidden_reason": "Pixiv and Weibo require Referer headers, Xiaohongshu uses short-TTL signed URLs, and ArtStation enforces Cloudflare checks. Always download full-resolution originals to local staging first, perform full-res visual scoring, and import via addFromPath/addFromPaths with explicit folderId.",
+    "read_verification_endpoints": [
+      "/api/application/info",
+      "/api/folder/list",
+      "/api/item/list"
+    ],
+    "post_import_verification": "After each batch import, query /api/folder/list (imageCount) and /api/item/list?folders=<folderId> to assert expected count delta and metadata integrity."
+  },
+  "root_folder": {
+    "id": "MX1GYT94L9TL4",
+    "name": "画师日更",
+    "direct_item_count_at_baseline": 0,
+    "total_subfolder_items_at_baseline": 330
+  },
+  "folders": [
+    {
+      "code": "00",
+      "id": "MX1GYT9DLP8LG",
+      "name": "00 待分类",
+      "baseline_count": 7,
+      "role": "triage_fallback",
+      "description": "Fallback triage folder for items passing quality gate whose primary category is ambiguous across multiple domains, or awaiting manual reclassification.",
+      "routing_rules": {
+        "primary_signals": [
+          "Equal tie across >=2 primary categories (e.g., equal weight between scene and character)",
+          "Borderline/experimental study not cleanly fitting 01-07"
+        ],
+        "positive_keywords": ["待分类", "triage", "mixed"],
+        "negative_boundaries": [
+          "Do NOT use as default dumping ground when a clear primary subject exists in 01-07"
+        ],
+        "fallback_to": null
+      }
+    },
+    {
+      "code": "01",
+      "id": "MX1GYTB1CNGZ1",
+      "name": "01 场景环境",
+      "baseline_count": 118,
+      "role": "primary_category",
+      "description": "Environment concept art, landscapes, architecture, interiors, matte paintings, atmospheric world-building establishing shots.",
+      "routing_rules": {
+        "primary_signals": [
+          "Wide/establishing composition where terrain, architecture, or spatial atmosphere is the main subject",
+          "Scale figures only serve to show architectural/environmental scale"
+        ],
+        "positive_keywords": ["environment", "landscape", "architecture", "interior", "cityscape", "ruins", "场景", "概念设计", "建筑", "自然风光"],
+        "negative_boundaries": [
+          "If a single character portrait or anime figure dominates >40% frame as focal subject -> route to 02 角色与二次元",
+          "If purely a lighting/color key study without complex spatial design -> consider 04 光影与色彩"
+        ],
+        "fallback_to": "MX1GYT9DLP8LG"
+      }
+    },
+    {
+      "code": "02",
+      "id": "MX1GYTCIU7N3U",
+      "name": "02 角色与二次元",
+      "baseline_count": 138,
+      "role": "primary_category",
+      "description": "Character concept design, anime/ACG illustrations, portraits, creature/monster designs, costume turnarounds, and character-centric splash art.",
+      "routing_rules": {
+        "primary_signals": [
+          "Human, humanoid, creature, or stylized ACG character is the unmistakable primary focal subject",
+          "Character design sheets, portraits, splash illustrations"
+        ],
+        "positive_keywords": ["character", "portrait", "illustration", "anime", "costume", "立绘", "人设", "二次元", "角色原画"],
+        "negative_boundaries": [
+          "If focus is an isolated weapon, armor piece, or vehicle without character centerpiece -> route to 03 道具与载具",
+          "If focus is a commercial marketing poster/typography layout -> route to 07 平面与运营"
+        ],
+        "fallback_to": "MX1GYT9DLP8LG"
+      }
+    },
+    {
+      "code": "03",
+      "id": "MX1GYTCWC7UP4",
+      "name": "03 道具与载具",
+      "baseline_count": 7,
+      "role": "primary_category",
+      "description": "Hard-surface concept art, weapons, props, mecha/vehicles, machinery, artifacts, and industrial/fantasy object design sheets.",
+      "routing_rules": {
+        "primary_signals": [
+          "Weapons, vehicles, ships, mecha, tools, or isolated architectural props are the sole/primary subject",
+          "Callout sheets and mechanical/prop orthographic designs"
+        ],
+        "positive_keywords": ["prop", "weapon", "vehicle", "mecha", "hard-surface", "道具", "武器", "载具", "机甲"],
+        "negative_boundaries": [
+          "If presented primarily as a PBR shader/material sphere or 3D sculpting turntable -> route to 05 3D 材质与模型",
+          "If piloted/held by a dominant character portrait -> route to 02 角色与二次元"
+        ],
+        "fallback_to": "MX1GYT9DLP8LG"
+      }
+    },
+    {
+      "code": "04",
+      "id": "MX1GYTD2T6B1Q",
+      "name": "04 光影与色彩",
+      "baseline_count": 23,
+      "role": "primary_category",
+      "description": "Color keys, lighting studies, atmospheric mood pieces, dramatic chiaroscuro, volumetric/rim light references, and color-script studies.",
+      "routing_rules": {
+        "primary_signals": [
+          "Strongest pedagogical value lies in light behavior, color harmony, value grouping, or color-script mood",
+          "Color keys, pleinaired/digital light studies, dramatic sunset/neon/volumetric lighting compositions"
+        ],
+        "positive_keywords": ["lighting", "color key", "color script", "atmosphere", "chiaroscuro", "光影", "色彩", "氛围"],
+        "negative_boundaries": [
+          "If detailed world-building architecture/terrain layout outweighs pure light/color study -> route to 01 场景环境"
+        ],
+        "fallback_to": "MX1GYTB1CNGZ1"
+      }
+    },
+    {
+      "code": "05",
+      "id": "MX1GYTD6J1K31",
+      "name": "05 3D 材质与模型",
+      "baseline_count": 8,
+      "role": "primary_category",
+      "description": "3D sculpts, PBR materials/textures, Substance Designer graphs, Blender/ZBrush/Unreal renders, modular kitbash assets, and lookdev turntables.",
+      "routing_rules": {
+        "primary_signals": [
+          "Explicit 3D asset showcase, ZBrush sculpt, Substance material ball/tile, wireframe/clay/lookdev render",
+          "Unreal Engine / Octane / Blender shader & geometry study"
+        ],
+        "positive_keywords": ["3D", "ZBrush", "Blender", "Substance", "PBR", "Unreal", "lookdev", "材质", "模型", "雕刻"],
+        "negative_boundaries": [
+          "If 3D-assisted paint-over used solely as a 2D environment concept -> route to 01 场景环境"
+        ],
+        "fallback_to": "MX1GYT9DLP8LG"
+      }
+    },
+    {
+      "code": "06",
+      "id": "MX1GYTDBE1SKR",
+      "name": "06 动效与分镜",
+      "baseline_count": 11,
+      "role": "primary_category",
+      "description": "Storyboards, keyframe sequences, dynamic action poses, camera motion studies, VFX concept frames, and cinematic beat boards.",
+      "routing_rules": {
+        "primary_signals": [
+          "Cinematic storyboards, beat boards, dynamic motion/action keyframe energy, VFX impact/particle design",
+          "Extreme perspective/foreshortening emphasizing camera movement or temporal sequence"
+        ],
+        "positive_keywords": ["storyboard", "keyframe", "beat board", "VFX", "action", "dynamic", "分镜", "动效", "特效", "动态"],
+        "negative_boundaries": [
+          "Multi-panel low-res fan comic strips or messy 4-panel collage dumps must still satisfy anti-collage quality rules (only curated cinematic keyframe/storyboard sheets pass)"
+        ],
+        "fallback_to": "MX1GYT9DLP8LG"
+      }
+    },
+    {
+      "code": "07",
+      "id": "MX1GYTDFY76BG",
+      "name": "07 平面与运营",
+      "baseline_count": 18,
+      "role": "primary_category",
+      "description": "Graphic design, game UI/KV promotional posters, typography layouts, event banners, album/book covers, and live-ops key visuals.",
+      "routing_rules": {
+        "primary_signals": [
+          "Intentional graphic layout, typography integration, promotional KV poster, logo/UI/editorial framing",
+          "Official game anniversary/event key visuals and graphic illustration posters"
+        ],
+        "positive_keywords": ["graphic design", "poster", "KV", "typography", "UI", "editorial", "cover", "平面设计", "海报", "运营", "排版"],
+        "negative_boundaries": [
+          "Pure text-free character splash without graphic layout focus -> route to 02 角色与二次元"
+        ],
+        "fallback_to": "MX1GYT9DLP8LG"
+      }
+    }
+  ],
+  "metadata_conventions": {
+    "tags": {
+      "delimiter": ":",
+      "required_prefixes": {
+        "platform": {
+          "prefix": "平台:",
+          "allowed_values": ["X", "微博", "Pixiv", "ArtStation", "小红书"]
+        },
+        "date": {
+          "prefix": "日期:",
+          "format": "YYYY-MM-DD",
+          "timezone": "Asia/Shanghai"
+        },
+        "dimension_match": {
+          "prefix": "匹配:",
+          "allowed_values": ["主体", "环境", "光线", "情绪", "构图", "画风"],
+          "note": "Observed in 328/330 existing items; note that '构图视角' maps to tag '匹配:构图' in Eagle for backward compatibility with the 330 baseline items."
+        }
+      },
+      "optional_prefixes": {
+        "author": {
+          "prefix": "作者:",
+          "rule": "Include only when author is verified from original post/profile; omit completely if unknown (never fabricate)."
+        }
+      },
+      "optional_ip_tags": ["黑神话", "原神", "鸣潮", "星穹铁道", "明日方舟"]
+    },
+    "annotation": {
+      "colon": "：",
+      "line_separator": "\n",
+      "patterns": {
+        "verified_author": "作者：<author>\\n来源：<source_url>",
+        "unknown_author": "来源：<source_url>",
+        "repost_curator": "来源：<source_url>\\n转载：<reposter>"
+      }
+    },
+    "dedupe_and_variant_policy": {
+      "duplicate_source_url": "KEEP_BOTH",
+      "same_artwork_variants": "COLLAPSE_TO_ONE",
+      "star_rating_baseline": "unset (0/330 items rated at baseline; optional future mapping from total_score)"
+    }
+  }
+}

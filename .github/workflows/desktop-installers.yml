@@ -1,0 +1,123 @@
+name: Desktop installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: macos-arm64
+          - runner: macos-15-intel
+            target: macos-x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build DMG
+        run: python scripts/build_desktop.py --target ${{ matrix.target }}
+      - name: Mount the actual installer and verify a relocated app
+        shell: bash
+        run: |
+          mkdir -p build/installed
+          deskImages=(dist/ReferenceDesk-*-${{ matrix.target }}.dmg)
+          test "${#deskImages[@]}" -eq 1 && test -f "${deskImages[0]}"
+          hdiutil attach "${deskImages[0]}" -nobrowse -mountpoint "$RUNNER_TEMP/ReferenceDesk-dmg"
+          ditto "$RUNNER_TEMP/ReferenceDesk-dmg/参考图工作台.app" "build/installed/安装 空格/参考图工作台.app"
+          hdiutil detach "$RUNNER_TEMP/ReferenceDesk-dmg"
+          DESK_PAYLOAD="$PWD/build/installed/安装 空格/参考图工作台.app/Contents/Resources"
+          "$DESK_PAYLOAD/runtime/bin/python3.12" -B -X utf8 scripts/smoke_desktop.py --payload "$DESK_PAYLOAD" --report dist/${{ matrix.target }}-runtime-verification.json
+          codesign --verify --deep --strict "build/installed/安装 空格/参考图工作台.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReferenceDesk-${{ matrix.target }}
+          path: dist/
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install NSIS
+        run: choco install nsis --yes --no-progress
+      - name: Build Windows installer
+        shell: pwsh
+        run: python scripts/build_desktop.py --target windows-x64 --makensis "C:\Program Files (x86)\NSIS\makensis.exe"
+      - name: Install actual EXE, verify both MCP transports, and uninstall
+        shell: pwsh
+        run: |
+          $deskInstall = Join-Path $env:RUNNER_TEMP '安装 空格\ReferenceDesk'
+          $deskInstallers = @(Get-ChildItem -LiteralPath dist -Filter 'ReferenceDesk-*-windows-x64-setup.exe')
+          if ($deskInstallers.Count -ne 1) { throw 'Expected exactly one Windows installer' }
+          $deskInstaller = $deskInstallers[0].FullName
+          $deskProcess = Start-Process -FilePath $deskInstaller -ArgumentList @('/S', "/D=$deskInstall") -Wait -PassThru
+          if ($deskProcess.ExitCode -ne 0) { throw 'Installer failed' }
+          if (!(Test-Path "$deskInstall\runtime\python.exe")) { throw 'Runtime missing' }
+          $deskShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) '参考图工作台\MCP 接入.lnk'
+          if (!(Test-Path $deskShortcut)) { throw 'MCP shortcut missing' }
+          & "$deskInstall\runtime\python.exe" -B -X utf8 scripts/smoke_desktop.py --payload $deskInstall --report dist/windows-x64-runtime-verification.json
+          if ($LASTEXITCODE -ne 0) { throw 'Installed runtime smoke test failed' }
+          $env:REFERENCE_HUB_HOME = Join-Path $env:RUNNER_TEMP '用户 数据\VisualReferenceHub'
+          New-Item -ItemType Directory -Path $env:REFERENCE_HUB_HOME -Force | Out-Null
+          Set-Content -Path "$env:REFERENCE_HUB_HOME\保留.txt" -Value 'keep user data' -Encoding utf8
+          $deskProcess = Start-Process -FilePath "$deskInstall\Uninstall.exe" -ArgumentList @('/S', "_?=$deskInstall") -Wait -PassThru
+          if ($deskProcess.ExitCode -ne 0) { throw 'Uninstaller failed' }
+          if (!(Test-Path "$env:REFERENCE_HUB_HOME\保留.txt")) { throw 'User data removed' }
+          if (Test-Path "$deskInstall\app\desktop.py") { throw 'App was not uninstalled' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReferenceDesk-windows-x64
+          path: dist/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ReferenceDesk-*
+          path: release-assets
+          merge-multiple: true
+      - name: Validate version and publish installers with SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          deskVersion=$(python - <<'PY'
+          import ast
+          from pathlib import Path
+          tree = ast.parse(Path('app.py').read_text(encoding='utf-8'))
+          print(next(ast.literal_eval(node.value) for node in tree.body
+                     if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'VERSION' for t in node.targets)))
+          PY
+          )
+          test "$RELEASE_TAG" = "v$deskVersion"
+          cd release-assets
+          deskAssets=("ReferenceDesk-$deskVersion-macos-arm64.dmg" "ReferenceDesk-$deskVersion-macos-x64.dmg" "ReferenceDesk-$deskVersion-windows-x64-setup.exe")
+          for deskAsset in "${deskAssets[@]}"; do test -f "$deskAsset"; done
+          sha256sum "${deskAssets[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${deskAssets[@]}" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" "${deskAssets[@]}" SHA256SUMS.txt --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"
+          fi

@@ -1,0 +1,433 @@
+"""Shared application operations for CLI and stdio MCP."""
+from __future__ import annotations
+import json
+import re
+import shutil
+import uuid
+from pathlib import Path
+from .config import now
+from .contracts import validate
+from .storage import Storage, atomic_json, FileLock
+from .collectors.base import PlatformCircuitBreaker, ComplianceError
+from .collectors.browser_bridge import load_capture, normalize_capture
+from .downloader import Downloader, inspect_image
+from .scorer import score_candidate
+from .dedupe import mark_duplicate_urls, collapse_variants
+from .eagle_client import EagleClient, ImportVerificationError, flatten_folders
+from .pending_queue import PendingQueue
+from .semantic_search import SemanticSearch
+from .evolution_engine import EvolutionEngine
+from .reporter import build_manifest, write_report
+from .auto_discovery import discover_from_sources
+from .auto_screener import auto_screen_candidate
+
+
+def new_run_id():
+    return "run_" + now()[:10].replace("-", "") + "_" + now()[11:16].replace(":", "") + "_" + uuid.uuid4().hex[:8]
+
+
+class Application:
+    def __init__(self, config, eagle=None):
+        self.config = config
+        self.eagle = eagle or EagleClient(config.pipeline["eagle"]["endpoint"])
+        self.storage = Storage(config.data_dir)
+        self.search_index = SemanticSearch(config.data_dir / "search.db")
+        self.queue = PendingQueue(config.data_dir, self.eagle)
+
+    def close(self):
+        self.search_index.close()
+        self.storage.close()
+
+    def healthcheck(self):
+        health = self.eagle.healthcheck()
+        health.update(data_dir=str(self.config.data_dir), free_disk_bytes=shutil.disk_usage(self.config.data_dir).free)
+        health["schema_compatibility_notes"] = self.config.schema_compatibility_notes
+        if health["online"]:
+            health["discovery"] = self.eagle.init_eagle_folders(self.config.folders, dry_run=True)
+            health["folders_complete"] = not health["discovery"]["operations"]
+        return health
+
+    def init_eagle(self, dry_run=False):
+        result = self.eagle.init_eagle_folders(self.config.folders, dry_run)
+        if not dry_run:
+            atomic_json(self.config.data_dir / "eagle_mapping.json", result)
+        return result
+
+    def collect(self, input_path, run_id=None, platform="all", slot="manual"):
+        run_id = run_id or new_run_id()
+        export = load_capture(input_path)
+        breaker = PlatformCircuitBreaker()
+        downloader = Downloader(self.config.data_dir / "staging" / run_id, breaker)
+        found, errors = [], []
+        with FileLock(self.config.data_dir / ".collect.lock"):
+            for entry in export.get("items", []):
+                p = entry.get("platform")
+                if platform != "all" and p != platform:
+                    continue
+                if p in breaker.halted_platforms:
+                    continue
+                candidate = None
+                try:
+                    breaker.observe(p, entry.get("status", 200), entry.get("page_text", ""))
+                    candidate = normalize_capture(entry, run_id)
+                    validate(candidate, self.config.schemas["candidate"])
+                    if any(i["candidate_id"] == candidate["candidate_id"] for i in self.storage.candidates()):
+                        continue
+                    self.storage.save_candidate(candidate)
+                    downloader.download(candidate)  # XHS is fetched in the same iteration, never deferred.
+                    validate(candidate, self.config.schemas["candidate"])
+                    self.storage.save_candidate(candidate)
+                    found.append(candidate)
+                except ComplianceError:
+                    if candidate:
+                        candidate["state"] = "failed"
+                        candidate["download"].update(status="blocked_captcha")
+                        self.storage.save_candidate(candidate)
+                except (ValueError, OSError, RuntimeError) as error:
+                    if candidate:
+                        candidate["state"] = "failed"
+                        candidate["download"]["status"] = "failed"
+                        self.storage.save_candidate(candidate)
+                    errors.append({"platform": p, "error": type(error).__name__})
+                except Exception as error:
+                    # HTTP errors contain signed URLs: persist only class, never request strings.
+                    if candidate:
+                        candidate["state"] = "failed"
+                        self.storage.save_candidate(candidate)
+                    errors.append({"platform": p, "error": type(error).__name__})
+            mark_duplicate_urls(found, self.storage.url_history)
+            for candidate in found:
+                self.storage.save_candidate(candidate)
+            compliance = breaker.compliance_status()
+            atomic_json(self.config.data_dir / "runs" / (run_id + ".json"), {"compliance": compliance, "errors": errors, "schedule_slot": slot})
+        result = {"run_id": run_id, "downloaded": len(found), "errors": errors, "compliance_status": compliance}
+        result.update(self.report(run_id))
+        return result
+
+    def score(self, run_id, reviews):
+        candidates = {c["candidate_id"]: c for c in self.storage.candidates(run_id)}
+        passed, cards = [], []
+        # Resolve and validate the whole review batch before committing score state.
+        prepared = []
+        reviewed_ids = [review["candidate_id"] for review in reviews]
+        if len(reviewed_ids) != len(set(reviewed_ids)):
+            raise ValueError("Duplicate candidate reviews in one batch")
+        for review in reviews:
+            candidate = candidates[review["candidate_id"]]
+            self.search_index.validate_item({"id": candidate["candidate_id"], "total_score": 0, "facets": review.get("facets", {})})
+            card = score_candidate(candidate, review, self.config)
+            prepared.append((candidate, card, review))
+        for candidate, card, review in prepared:
+            self.storage.save_record("scorecards", card["score_id"], card)
+            self.storage.save_candidate(candidate)
+            if card["decision"] == "pass":
+                if review.get("variant_reason"):
+                    candidate["dedupe_and_variant"]["variant_reason"] = review["variant_reason"]
+                if review.get("artwork_id"):
+                    candidate["dedupe_and_variant"]["variant_group_id"] = review["artwork_id"]
+                passed.append(candidate)
+            elif card["decision"] == "reject":
+                candidate["state"] = "rejected"
+                candidate["rejection_reasons"] = card["hard_reject_flags"] or [card["decision_reason"]]
+                self.storage.save_candidate(candidate)
+            # vlm_pre_score stays scored until an explicit hybrid_verified rescore.
+            cards.append(card)
+        if passed:
+            threshold = EvolutionEngine(self.config).status()["overrides"].get("phash_max_hamming_distance", self.config.pipeline["dedupe_and_variants"]["phash_max_hamming_distance"])
+            collapse_variants(passed, threshold)
+            for candidate in passed:
+                validate(candidate, self.config.schemas["candidate"])
+                self.storage.save_candidate(candidate)
+        for candidate, card, review in prepared:
+            if candidate["state"] == "variant_resolved":
+                self.search_index.index({"id": candidate["candidate_id"], "name": candidate.get("title", ""), "source_url": candidate["source_url"], "local_path": candidate["download"]["local_path"], "total_score": card["total_score"], "facets": review.get("facets", {})})
+        return {"run_id": run_id, "scorecards": cards, "passed": sum(c["decision"] == "pass" for c in cards)}
+
+    def ingest_local(self, path, review, source_url="", author=None):
+        run_id = new_run_id()
+        metadata, _ = inspect_image(path)
+        candidate = normalize_capture({"platform": "manual", "source_url": source_url, "author": author or {}, "local_path": str(Path(path).resolve()), "content_sha256": metadata["sha256"], "is_original_res": True}, run_id)
+        if any(i["candidate_id"] == candidate["candidate_id"] for i in self.storage.candidates()):
+            raise ValueError("Local candidate already exists; use its run ID")
+        self.storage.save_candidate(candidate)
+        destination = self.config.data_dir / "staging" / run_id / (candidate["candidate_id"] + Path(path).suffix)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, destination)
+        metadata["local_path"] = str(destination.resolve())
+        candidate["download"] = dict(metadata, status="downloaded", is_original_res=True)
+        candidate["state"] = "downloaded"
+        mark_duplicate_urls([candidate], self.storage.url_history)
+        self.storage.save_candidate(candidate)
+        result = self.score(run_id, [dict(review, candidate_id=candidate["candidate_id"])])
+        result["import"] = self.import_run(run_id)
+        result.update(self.report(run_id))
+        return result
+
+    def import_run(self, run_id, dry_run=False):
+        candidates = [c for c in self.storage.candidates(run_id) if c["state"] in ("variant_resolved", "pending")]
+        mapping_path = self.config.data_dir / "eagle_mapping.json"
+        mapping = json.loads(mapping_path.read_text(encoding="utf-8"))["folders"] if mapping_path.exists() else {}
+        status_path = self.config.data_dir / 'runs' / (run_id + '.json')
+        run_status = json.loads(status_path.read_text(encoding='utf-8')) if status_path.exists() else {}
+        target_folder_id = run_status.get('target_folder_id', '')
+        if dry_run:
+            return {"dry_run": True, "candidates": [c["candidate_id"] for c in candidates]}
+        for candidate in candidates:
+            row = self.storage.db.execute("SELECT payload FROM scorecards WHERE id=?", (candidate.get("score_id"),)).fetchone()
+            if not row:
+                raise ValueError("Missing scorecard")
+            card = json.loads(row[0])
+            validate(card, self.config.schemas["score"])
+            if card["decision"] != "pass":
+                raise ValueError("Only passed items can be imported")
+            code = candidate["target_folder"]["folder_code"]
+            queue_entry = self.queue.enqueue(candidate, target_folder_id or mapping.get(code))
+            if candidate["state"] == "variant_resolved":
+                candidate["state"] = "pending"
+                self.storage.save_candidate(candidate)
+        result = self.replay_pending()
+        return result
+
+    def replay_pending(self, limit=100, dry_run=False):
+        try:
+            result = self.queue.replay_pending(limit, dry_run)
+        except ImportVerificationError as error:
+            self._record_verification(error.verification)
+            raise
+        if not dry_run:
+            self.reconcile_queue_states()
+            if result.get("import_verification"):
+                self._record_verification(result["import_verification"], result["replayed_queue_ids"])
+        return result
+
+    def _record_verification(self, verification, queue_ids=None):
+        candidates = {c["candidate_id"]: c for c in self.storage.candidates()}
+        affected = {candidates[e["candidate_id"]]["run_id"] for e in self.queue.entries() if e["candidate_id"] in candidates and (e["queue_id"] in queue_ids if queue_ids is not None else e["status"] == "replayed_imported")}
+        for run_id in affected:
+            path = self.config.data_dir / "runs" / (run_id + ".json")
+            status = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            status["verification"] = verification
+            status["replayed_queue_ids"] = queue_ids or []
+            atomic_json(path, status)
+
+    def reconcile_queue_states(self):
+        by_id = {c["candidate_id"]: c for c in self.storage.candidates()}
+        for entry in self.queue.entries():
+            candidate = by_id.get(entry["candidate_id"])
+            if entry["status"] == "replayed_verified" and candidate:
+                if candidate["state"] == "pending":
+                    candidate["state"] = "imported"
+                    self.storage.save_candidate(candidate)
+                if candidate["state"] == "imported":
+                    candidate["state"] = "verified"
+                    self.storage.save_candidate(candidate)
+
+    def auto_run(self, platforms=None, query="", limit=10, slot="manual", dry_run=False, clients=None, downloader_client=None, vlm_reviewer=None, target_folder_id=""):
+        """Autonomous end-to-end daily run: replay pending, discover, download, screen/classify, and import to Eagle."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError('每次收图数量应为 1 到 100')
+        target_folder_id = target_folder_id.strip()
+        if target_folder_id and not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', target_folder_id):
+            raise ValueError('指定的 Eagle 文件夹 ID 无效')
+        target_folder_name = target_folder_id
+        health = self.eagle.healthcheck()
+        if target_folder_id and health.get('online'):
+            folder = next((f for f in flatten_folders(self.eagle.list_folders()) if f.get('id') == target_folder_id), None)
+            if folder is None:
+                raise ValueError('指定的 Eagle 文件夹不存在')
+            target_folder_name = folder['name']
+        replayed_prior = []
+        if health.get("online"):
+            mapping_path = self.config.data_dir / "eagle_mapping.json"
+            if not mapping_path.is_file() and not target_folder_id:
+                self.init_eagle(dry_run=False)
+            if any(e.get("status") != "replayed_verified" for e in self.queue.entries()):
+                try:
+                    prior = self.replay_pending(limit=100, dry_run=False)
+                    replayed_prior = list(prior.get("replayed_queue_ids", []))
+                except ImportVerificationError:
+                    raise
+                except Exception:
+                    pass
+
+        existing = self.storage.candidates()
+        known_ids = {c["candidate_id"] for c in existing}
+        known_urls = {(c.get("source_url", ""), c.get("image_url", "")) for c in existing}
+        discovery = discover_from_sources(
+            self.config,
+            platforms=platforms,
+            query=query,
+            limit=limit,
+            known_candidate_ids=known_ids,
+            known_url_pairs=known_urls,
+            clients=clients,
+        )
+
+        run_id = new_run_id()
+        breaker = PlatformCircuitBreaker()
+        downloader = Downloader(self.config.data_dir / "staging" / run_id, breaker, client=downloader_client)
+        found, errors = [], []
+        with FileLock(self.config.data_dir / ".collect.lock"):
+            for entry in discovery["entries"]:
+                p = entry.get("platform", "manual")
+                if p in breaker.halted_platforms:
+                    continue
+                candidate = None
+                try:
+                    breaker.observe(p, entry.get("status", 200), entry.get("page_text", ""))
+                    candidate = normalize_capture(entry, run_id)
+                    validate(candidate, self.config.schemas["candidate"])
+                    if candidate["candidate_id"] in known_ids:
+                        continue
+                    known_ids.add(candidate["candidate_id"])
+                    self.storage.save_candidate(candidate)
+                    downloader.download(candidate)
+                    validate(candidate, self.config.schemas["candidate"])
+                    self.storage.save_candidate(candidate)
+                    found.append(candidate)
+                except ComplianceError:
+                    if candidate:
+                        candidate["state"] = "failed"
+                        candidate["download"].update(status="blocked_captcha")
+                        self.storage.save_candidate(candidate)
+                except (ValueError, OSError, RuntimeError) as error:
+                    if candidate:
+                        candidate["state"] = "failed"
+                        candidate["download"]["status"] = "failed"
+                        self.storage.save_candidate(candidate)
+                    errors.append({"platform": p, "error": type(error).__name__})
+                except Exception as error:
+                    if candidate:
+                        candidate["state"] = "failed"
+                        self.storage.save_candidate(candidate)
+                    errors.append({"platform": p, "error": type(error).__name__})
+
+            if discovery.get("inbox_consumed") and not dry_run:
+                inbox_path = Path(discovery["inbox_path"])
+                if inbox_path.is_file():
+                    inbox_path.rename(inbox_path.with_name(f"session.processed.{run_id}.json"))
+
+            mark_duplicate_urls(found, self.storage.url_history)
+            for candidate in found:
+                self.storage.save_candidate(candidate)
+            compliance = breaker.compliance_status()
+            atomic_json(
+                self.config.data_dir / "runs" / (run_id + ".json"),
+                {
+                    "compliance": compliance,
+                    "errors": errors,
+                    "schedule_slot": slot,
+                    "platform_statuses": discovery["platform_statuses"],
+                    "target_folder_id": target_folder_id,
+                    "target_folder_name": target_folder_name,
+                },
+            )
+
+        reviews = []
+        meta_by_id = discovery["meta_by_id"]
+        for candidate in found:
+            reviews.append(
+                auto_screen_candidate(
+                    candidate,
+                    self.config,
+                    meta=meta_by_id.get(candidate["candidate_id"]),
+                    vlm_reviewer=vlm_reviewer,
+                )
+            )
+        review_by_id = {r["candidate_id"]: r for r in reviews}
+        score_res = self.score(run_id, reviews) if reviews else {"run_id": run_id, "scorecards": [], "passed": 0}
+        card_by_id = {c["candidate_id"]: c for c in score_res.get("scorecards", [])}
+        if target_folder_id:
+            for candidate in self.storage.candidates(run_id):
+                card = card_by_id.get(candidate['candidate_id'], {})
+                if card.get('decision') != 'pass':
+                    continue
+                candidate['target_folder'] = {'folder_code': '00', 'folder_id': target_folder_id, 'folder_name': target_folder_name}
+                card['classification'].update(primary_folder_code='00', primary_folder_id=target_folder_id)
+                validate(candidate, self.config.schemas['candidate'])
+                validate(card, self.config.schemas['score'])
+                self.storage.save_candidate(candidate)
+                self.storage.save_record('scorecards', card['score_id'], card)
+
+        import_res = {"status": "skipped", "replayed_queue_ids": []}
+        if not dry_run and any(c["state"] in ("variant_resolved", "pending") for c in self.storage.candidates(run_id)):
+            import_res = self.import_run(run_id)
+
+        report_res = self.report(run_id)
+        manifest_path = Path(report_res["manifest_path"])
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        run_candidates = self.storage.candidates(run_id)
+        imported_items = []
+        folder_deltas = {}
+        for c in run_candidates:
+            if c["state"] not in ("imported", "verified", "pending", "variant_resolved"):
+                continue
+            tf = c.get("target_folder") or {}
+            code = tf.get("folder_code", "00")
+            fname = tf.get("folder_name", code)
+            fid = tf.get("folder_id", "")
+            card = card_by_id.get(c["candidate_id"], {})
+            review = review_by_id.get(c["candidate_id"], {})
+            imported_items.append(
+                {
+                    "candidate_id": c["candidate_id"],
+                    "title": c.get("title") or Path(c["download"]["local_path"]).stem,
+                    "author": (c.get("author") or {}).get("name", ""),
+                    "platform": c.get("platform"),
+                    "source_url": c.get("source_url", ""),
+                    "local_path": c["download"].get("local_path"),
+                    "state": c["state"],
+                    "folder_code": code,
+                    "folder_name": fname,
+                    "folder_id": fid,
+                    "total_score": card.get("total_score"),
+                    "facets": review.get("facets", {}),
+                }
+            )
+            bucket = folder_deltas.setdefault(code, {"folder_code": code, "folder_id": fid, "folder_name": fname, "count": 0})
+            bucket["count"] += 1
+
+        eagle_counts = {}
+        if self.eagle.healthcheck().get("online"):
+            try:
+                raw_counts = self.eagle.counts()
+                mapping_path = self.config.data_dir / "eagle_mapping.json"
+                mapping = json.loads(mapping_path.read_text(encoding="utf-8"))["folders"] if mapping_path.exists() else {}
+                for folder in self.config.folders["folders"]:
+                    fid = mapping.get(folder["code"], folder["id"])
+                    eagle_counts[folder["code"]] = {
+                        "folder_id": fid,
+                        "folder_name": folder["name"],
+                        "count": int(raw_counts.get(fid, 0)),
+                    }
+            except Exception:
+                pass
+
+        return {
+            "run_id": run_id,
+            "target_folder_id": target_folder_id,
+            "target_folder_name": target_folder_name,
+            "status": manifest["status"],
+            "totals": manifest["totals"],
+            "replayed_prior_ids": replayed_prior,
+            "platform_statuses": discovery["platform_statuses"],
+            "folder_deltas": list(folder_deltas.values()),
+            "imported_items": imported_items,
+            "eagle_counts": eagle_counts,
+            "import_status": import_res.get("status"),
+            "import_verification": manifest.get("import_verification", {}),
+            "errors": errors,
+            "compliance_status": compliance,
+            "manifest_path": report_res["manifest_path"],
+            "report_path": report_res["report_path"],
+        }
+
+    def report(self, run_id, output=None):
+        status_path = self.config.data_dir / "runs" / (run_id + ".json")
+        status = json.loads(status_path.read_text(encoding="utf-8")) if status_path.exists() else {}
+        manifest = build_manifest(self.config, self.storage, run_id, status.get("compliance"), health=self.eagle.healthcheck(), verification=status.get("verification"), replayed=status.get("replayed_queue_ids"))
+        manifest["schedule_slot"] = status.get("schedule_slot", "manual")
+        if status.get("errors") and manifest["status"] != "halted_compliance":
+            manifest["status"] = "aborted_error"
+        return write_report(self.config, self.storage, manifest, output)

@@ -149,6 +149,45 @@ def test_both_endpoint_formats_send_actual_documented_payloads_and_auth(config, 
     assert list(tmp_path.iterdir()) == []  # No key, prompt, or API-response files.
 
 
+@pytest.mark.parametrize("api_format", ["chat_completions", "responses"])
+@pytest.mark.parametrize("image_count", [1, 4])
+def test_planner_can_attach_all_reference_images_without_persisting_them(config, tmp_path, monkeypatch, api_format, image_count):
+    config["api_format"] = api_format
+    colors = [(180, 40, 20), (20, 40, 180), (40, 180, 20), (180, 180, 20)][:image_count]
+    sources = [tmp_path / f"query-{index}.png" for index in range(image_count)]
+    for source, color in zip(sources, colors):
+        Image.new("RGB", (1400, 900), color).save(source)
+    originals = [source.read_bytes() for source in sources]
+    requests = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        content = payload["messages"][1]["content"] if api_format == "chat_completions" else payload["input"][0]["content"]
+        assert len(content) == 1 + image_count
+        evidence = json.loads(content[0]["text"].split("<untrusted_input>\n")[1].split("\n</untrusted_input>")[0])
+        assert evidence["reference_image_count"] == image_count
+        assert "every attached reference image" in content[0]["text"]
+        assert "combine complementary reference" in content[0]["text"]
+        assert "written constraints" in content[0]["text"]
+        assert all(source.name not in content[0]["text"] for source in sources)
+        for part, color in zip(content[1:], colors):
+            image_url = part["image_url"]["url"] if api_format == "chat_completions" else part["image_url"]
+            assert image_url.startswith("data:image/jpeg;base64,")
+            with Image.open(io.BytesIO(base64.b64decode(image_url.split(",", 1)[1]))) as image:
+                assert image.format == "JPEG" and image.mode == "RGB" and max(image.size) <= 1024
+                assert not image.getexif()
+                assert all(abs(actual - expected) < 5 for actual, expected in zip(image.getpixel((100, 100)), color))
+        return httpx.Response(200, json=envelope(valid_plan(), api_format))
+
+    mock_http(monkeypatch, handler)
+    result = api.plan_brief("复古包装", ["pinterest"], 8, tmp_path,
+                            image_paths=sources, api_config=config)
+    assert result == valid_plan() and len(requests) == 1
+    assert [source.read_bytes() for source in sources] == originals
+    assert not list(tmp_path.glob("api-plan-*"))
+
+
 def test_full_endpoint_is_not_appended_twice(config):
     config["base_url"] += "/chat/completions"
     normalized = api._normalize_config(config)

@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://art-collector.local/schemas/evolution_event.schema.json",
+  "title": "EvolutionEvent",
+  "description": "Audit-logged self-evolution event capturing Eagle feedback signals, query weight updates, scoring drift calibration, platform resilience lessons, and immutable guardrail checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "timestamp",
+    "event_type",
+    "actor",
+    "trigger",
+    "source_signals",
+    "target",
+    "mutation",
+    "guardrail_check"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^evo_[0-9]{8}_[a-z0-9_]+$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "eagle_feedback_sync",
+        "query_weight_update",
+        "query_retired",
+        "query_explored",
+        "scoring_calibration_check",
+        "drift_alert",
+        "variant_rule_update",
+        "platform_lesson_recorded",
+        "guardrail_blocked_mutation",
+        "human_review_proposed"
+      ]
+    },
+    "actor": {
+      "type": "string",
+      "enum": ["evolution_engine", "human_reviewer", "pipeline_runner"]
+    },
+    "trigger": {
+      "type": "string",
+      "enum": [
+        "scheduled_weekly",
+        "post_run_hook",
+        "manual_cli",
+        "threshold_breach",
+        "eagle_diff_detected"
+      ]
+    },
+    "source_signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_ids", "sample_size"],
+      "properties": {
+        "run_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "sample_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eagle_diff": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "moved_folder_count": { "type": "integer", "minimum": 0 },
+            "deleted_or_trashed_count": { "type": "integer", "minimum": 0 },
+            "star_rated_count": { "type": "integer", "minimum": 0 },
+            "manual_user_added_count": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pass_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+            "false_positive_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+            "false_negative_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+            "folder_agreement": { "type": "number", "minimum": 0, "maximum": 1 },
+            "captcha_incident_count": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_type", "target_id", "file_path"],
+      "properties": {
+        "target_type": {
+          "type": "string",
+          "enum": [
+            "source_query",
+            "artist_watchlist",
+            "rubric_calibration",
+            "folder_routing_rule",
+            "variant_rule",
+            "platform_playbook",
+            "golden_set"
+          ]
+        },
+        "target_id": { "type": "string", "minLength": 1 },
+        "file_path": { "type": "string", "minLength": 1 }
+      }
+    },
+    "mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "before", "after", "rationale", "bounded_delta_check"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto_applied",
+            "proposed_for_human_review",
+            "blocked_by_guardrail",
+            "logged_only"
+          ]
+        },
+        "before": {
+          "type": ["object", "array", "string", "number", "boolean", "null"]
+        },
+        "after": {
+          "type": ["object", "array", "string", "number", "boolean", "null"]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bounded_delta_check": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["within_bounds", "bound_rule"],
+          "properties": {
+            "within_bounds": { "type": "boolean" },
+            "bound_rule": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "guardrail_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "immutable_rules_intact",
+        "checked_constraints",
+        "human_approval_required"
+      ],
+      "properties": {
+        "immutable_rules_intact": { "type": "boolean" },
+        "checked_constraints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "no_captcha_bypass",
+              "no_proxy",
+              "no_cookie_scraping",
+              "no_private_api",
+              "no_author_fabrication",
+              "pass_gate_invariant",
+              "full_res_required",
+              "keep_duplicate_urls",
+              "no_eagle_add_from_url"
+            ]
+          }
+        },
+        "human_approval_required": { "type": "boolean" },
+        "approved_by_human": { "type": ["boolean", "null"] }
+      }
+    },
+    "rollback_ref": {
+      "type": ["string", "null"]
+    }
+  },
+  "if": {
+    "properties": {
+      "mutation": {
+        "properties": {
+          "mode": { "const": "auto_applied" }
+        },
+        "required": ["mode"]
+      }
+    },
+    "required": ["mutation"]
+  },
+  "then": {
+    "properties": {
+      "guardrail_check": {
+        "properties": {
+          "immutable_rules_intact": { "const": true },
+          "human_approval_required": { "const": false }
+        }
+      },
+      "mutation": {
+        "properties": {
+          "bounded_delta_check": {
+            "properties": {
+              "within_bounds": { "const": true }
+            }
+          }
+        }
+      }
+    }
+  }
+}

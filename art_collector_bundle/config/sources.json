@@ -1,0 +1,1064 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-02",
+  "compliance": {
+    "browser_mode": "logged_in_human_session",
+    "forbid_cookie_extraction": true,
+    "forbid_private_internal_apis": true,
+    "forbid_proxies_or_evasion": true,
+    "pause_immediately_on_captcha_or_ban": true,
+    "alert_user_on_pause": true,
+    "usage_purpose": "personal_reference_only",
+    "never_fabricate_attribution": true
+  },
+  "evolution_defaults": {
+    "weight_min": 0.1,
+    "weight_max": 3.0,
+    "default_weight": 1.0,
+    "allowed_statuses": [
+      "active",
+      "cooldown",
+      "paused",
+      "retired"
+    ],
+    "stats_template": {
+      "runs": 0,
+      "candidates_found": 0,
+      "passed": 0,
+      "rejected": 0,
+      "pass_rate": 0.0,
+      "avg_score": 0.0,
+      "last_run_at": null,
+      "consecutive_low_yield": 0
+    }
+  },
+  "platforms": {
+    "pixiv": {
+      "enabled": true,
+      "display_name": "Pixiv",
+      "eagle_platform_tag": "Pixiv",
+      "base_url": "https://www.pixiv.net",
+      "download": {
+        "require_referer": true,
+        "referer_value": "https://www.pixiv.net/",
+        "target_image_host": "i.pximg.net",
+        "prefer_original_master": true,
+        "short_ttl_url": false
+      },
+      "anti_bot_risk": "medium",
+      "rate_limit_guidance": {
+        "human_delay_seconds": [
+          2.0,
+          5.0
+        ],
+        "max_detail_pages_per_run": 60
+      },
+      "ai_filter_rule": "Exclude works marked aiType=2 or tagged AI-generated / #AIイラスト",
+      "seeds": [
+        {
+          "id": "pixiv_q_1000users_original",
+          "type": "query",
+          "term": "オリジナル 1000users入り",
+          "target_folders": [
+            "02",
+            "01",
+            "04"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pixiv_q_5000users_bg",
+          "type": "query",
+          "term": "背景 5000users入り",
+          "target_folders": [
+            "01",
+            "04"
+          ],
+          "weight": 1.4,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pixiv_q_concept_art",
+          "type": "query",
+          "term": "コンセプトアート OR 概念設計 500users入り",
+          "target_folders": [
+            "01",
+            "03",
+            "04"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pixiv_q_thick_paint",
+          "type": "query",
+          "term": "厚塗り 1000users入り",
+          "target_folders": [
+            "02",
+            "04"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pixiv_q_mecha_props",
+          "type": "query",
+          "term": "メカ OR 兵器 1000users入り",
+          "target_folders": [
+            "03",
+            "05"
+          ],
+          "weight": 1.0,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pixiv_q_arknights",
+          "type": "query",
+          "term": "アークナイツ 1000users入り",
+          "target_folders": [
+            "02",
+            "07",
+            "06"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pixiv_q_mihoyo",
+          "type": "query",
+          "term": "(原神 OR 崩壊：スターレイル OR ゼンレスゾーンゼロ) 1000users入り",
+          "target_folders": [
+            "02",
+            "06",
+            "07"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pixiv_q_kuro_wuwa",
+          "type": "query",
+          "term": "(鳴潮 OR パニシング) 500users入り",
+          "target_folders": [
+            "02",
+            "06"
+          ],
+          "weight": 1.1,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pixiv_q_yoneyama",
+          "type": "query",
+          "term": "米山舞",
+          "target_folders": [
+            "02",
+            "06",
+            "07"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        }
+      ]
+    },
+    "x_twitter": {
+      "enabled": true,
+      "display_name": "X (Twitter)",
+      "eagle_platform_tag": "X",
+      "base_url": "https://x.com",
+      "download": {
+        "require_referer": false,
+        "referer_value": "",
+        "target_image_host": "pbs.twimg.com",
+        "prefer_original_suffix": "name=orig",
+        "short_ttl_url": false
+      },
+      "anti_bot_risk": "high",
+      "rate_limit_guidance": {
+        "human_delay_seconds": [
+          3.0,
+          6.0
+        ],
+        "max_detail_pages_per_run": 50
+      },
+      "seeds": [
+        {
+          "id": "x_official_arknights_jp",
+          "type": "official_account",
+          "term": "@ArknightsStaff",
+          "target_folders": [
+            "02",
+            "07",
+            "06"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_official_genshin",
+          "type": "official_account",
+          "term": "@GenshinImpact",
+          "target_folders": [
+            "02",
+            "07",
+            "01"
+          ],
+          "weight": 1.1,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_official_hsr",
+          "type": "official_account",
+          "term": "@HonkaiStarRail",
+          "target_folders": [
+            "02",
+            "07",
+            "06"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_official_zzz",
+          "type": "official_account",
+          "term": "@ZZZ_JP",
+          "target_folders": [
+            "02",
+            "07",
+            "06"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_official_wuwa",
+          "type": "official_account",
+          "term": "@Wuthering_Waves",
+          "target_folders": [
+            "02",
+            "07",
+            "01"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_artist_yoneyamai",
+          "type": "artist_watchlist",
+          "term": "@yoneyamai",
+          "target_folders": [
+            "02",
+            "06",
+            "07"
+          ],
+          "weight": 1.5,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_artist_wlop",
+          "type": "artist_watchlist",
+          "term": "@wlopwangling",
+          "target_folders": [
+            "02",
+            "04"
+          ],
+          "weight": 1.4,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_q_conceptart_high_faves",
+          "type": "query",
+          "term": "(#conceptart OR #environmentart) filter:images min_faves:500 -filter:retweets",
+          "target_folders": [
+            "01",
+            "03",
+            "04"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_q_anchor_artists_search",
+          "type": "query",
+          "term": "(\"Rui Huang\" OR \"Zeen Chin\" OR \"Yoji Shinkawa\" OR \"Darek Zabrocki\" OR \"Eytan Zana\") filter:images min_faves:300 -filter:retweets",
+          "target_folders": [
+            "01",
+            "02",
+            "03",
+            "04"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "x_q_graphic_kv",
+          "type": "query",
+          "term": "(#アークナイツ OR #ゼンゼロ OR #鳴潮) (イラスト OR KV OR 記念) filter:images min_faves:1000 -filter:retweets",
+          "target_folders": [
+            "02",
+            "07",
+            "06"
+          ],
+          "weight": 1.1,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        }
+      ]
+    },
+    "artstation": {
+      "enabled": true,
+      "display_name": "ArtStation",
+      "eagle_platform_tag": "ArtStation",
+      "base_url": "https://www.artstation.com",
+      "download": {
+        "require_referer": false,
+        "referer_value": "",
+        "target_image_host": "cdna.artstation.com / cdnb.artstation.com",
+        "prefer_4k_or_large": true,
+        "short_ttl_url": false
+      },
+      "anti_bot_risk": "high_cloudflare",
+      "cloudflare_policy": "ArtStation frequently presents Cloudflare verification. Browse strictly inside the user's active logged-in desktop browser session at human pace. Pause immediately and alert the user if any Turnstile or challenge appears.\n",
+      "rate_limit_guidance": {
+        "human_delay_seconds": [
+          3.0,
+          7.0
+        ],
+        "max_detail_pages_per_run": 50
+      },
+      "seeds": [
+        {
+          "id": "as_q_environment_trending",
+          "type": "query",
+          "term": "environment concept art trending",
+          "target_folders": [
+            "01",
+            "04"
+          ],
+          "weight": 1.4,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "as_q_character_concept",
+          "type": "query",
+          "term": "character concept design illustration",
+          "target_folders": [
+            "02",
+            "04"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "as_q_props_vehicles",
+          "type": "query",
+          "term": "hard surface vehicle mecha weapon concept",
+          "target_folders": [
+            "03",
+            "05"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "as_q_3d_lookdev",
+          "type": "query",
+          "term": "3d environment lookdev material ue5 blender",
+          "target_folders": [
+            "05",
+            "01"
+          ],
+          "weight": 1.1,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "as_q_color_key_storyboard",
+          "type": "query",
+          "term": "color script keyframe storyboard",
+          "target_folders": [
+            "04",
+            "06"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "as_artist_anchor_search_a",
+          "type": "query",
+          "term": "Ruan Jia OR Yang Qi OR Zhong Fenghua OR Huang Guangjian",
+          "target_folders": [
+            "02",
+            "01",
+            "04"
+          ],
+          "weight": 1.4,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "as_artist_anchor_search_b",
+          "type": "query",
+          "term": "Donglu Yu OR Eytan Zana OR John Sweeney OR Darek Zabrocki",
+          "target_folders": [
+            "01",
+            "04",
+            "06"
+          ],
+          "weight": 1.4,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "as_artist_anchor_search_c",
+          "type": "query",
+          "term": "Rui Huang OR Pengzhen Zhang OR Wang Chen OR Zeen Chin",
+          "target_folders": [
+            "01",
+            "02",
+            "03"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        }
+      ]
+    },
+    "xiaohongshu": {
+      "enabled": true,
+      "display_name": "小红书 (Xiaohongshu)",
+      "eagle_platform_tag": "小红书",
+      "base_url": "https://www.xiaohongshu.com",
+      "download": {
+        "require_referer": false,
+        "referer_value": "",
+        "target_image_host": "sns-webpic-qc.xhscdn.com / ci.xiaohongshu.com",
+        "short_ttl_url": true,
+        "immediate_download_required": true,
+        "download_immediately_batch_size": 5,
+        "ttl_note": "Signed image URLs on Xiaohongshu expire rapidly. Download the full-resolution asset to local staging immediately upon inspecting the post.\n"
+      },
+      "anti_bot_risk": "high",
+      "rate_limit_guidance": {
+        "human_delay_seconds": [
+          3.0,
+          6.0
+        ],
+        "max_detail_pages_per_run": 45
+      },
+      "seeds": [
+        {
+          "id": "xhs_q_scene_concept",
+          "type": "query",
+          "term": "场景概念设计",
+          "target_folders": [
+            "01",
+            "04"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "xhs_q_character_tachie",
+          "type": "query",
+          "term": "游戏原画 角色立绘",
+          "target_folders": [
+            "02"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "xhs_q_thick_paint_lighting",
+          "type": "query",
+          "term": "厚涂 光影色彩",
+          "target_folders": [
+            "04",
+            "02"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "xhs_q_graphic_kv",
+          "type": "query",
+          "term": "平面排版 视觉KV 明日方舟",
+          "target_folders": [
+            "07",
+            "02"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "xhs_q_3d_material",
+          "type": "query",
+          "term": "3D渲染 材质模型 Blender",
+          "target_folders": [
+            "05"
+          ],
+          "weight": 1.0,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "xhs_q_anchors_cn",
+          "type": "query",
+          "term": "阮佳 OR 杨奇 OR 黄光剑 OR 王琛 OR 666K信譞",
+          "target_folders": [
+            "02",
+            "01",
+            "04"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "xhs_q_studios_cn",
+          "type": "query",
+          "term": "(米哈游 OR 库洛 OR 鹰角) 官方原画 OR 贺图",
+          "target_folders": [
+            "02",
+            "07",
+            "06"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        }
+      ]
+    },
+    "weibo": {
+      "enabled": true,
+      "display_name": "微博 (Weibo)",
+      "eagle_platform_tag": "微博",
+      "base_url": "https://weibo.com",
+      "download": {
+        "require_referer": true,
+        "referer_value": "https://weibo.com/",
+        "target_image_host": "wx1.sinaimg.cn / wx2.sinaimg.cn / wx3.sinaimg.cn / wx4.sinaimg.cn",
+        "prefer_large_oslarge": true,
+        "short_ttl_url": false
+      },
+      "anti_bot_risk": "medium",
+      "rate_limit_guidance": {
+        "human_delay_seconds": [
+          2.5,
+          5.5
+        ],
+        "max_detail_pages_per_run": 50
+      },
+      "seeds": [
+        {
+          "id": "wb_q_concept_scene",
+          "type": "query",
+          "term": "场景原画 概念设计",
+          "target_folders": [
+            "01",
+            "04"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "wb_q_character_illust",
+          "type": "query",
+          "term": "角色立绘 厚涂插画",
+          "target_folders": [
+            "02",
+            "04"
+          ],
+          "weight": 1.3,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "wb_q_props_mecha",
+          "type": "query",
+          "term": "道具设计 载具 机甲",
+          "target_folders": [
+            "03"
+          ],
+          "weight": 1.0,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "wb_q_storyboard_vfx",
+          "type": "query",
+          "term": "分镜 动态构图 气氛图",
+          "target_folders": [
+            "06",
+            "04"
+          ],
+          "weight": 1.1,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "wb_q_studios_cn",
+          "type": "query",
+          "term": "明日方舟 OR 原神 OR 崩坏星穹铁道 OR 鸣潮 官方壁纸",
+          "target_folders": [
+            "02",
+            "07",
+            "06"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "wb_q_anchors_cn",
+          "type": "query",
+          "term": "阮佳 OR 钟风华 OR 黄光剑 OR 666K信譞 OR 王琛 OR 黄瑞 OR 张鹏振",
+          "target_folders": [
+            "02",
+            "01",
+            "03",
+            "04"
+          ],
+          "weight": 1.4,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        }
+      ]
+    },
+    "pinterest": {
+      "enabled": true,
+      "display_name": "Pinterest",
+      "eagle_platform_tag": "Pinterest",
+      "base_url": "https://www.pinterest.com",
+      "seeds": [
+        {
+          "id": "pinterest_q_editorial",
+          "type": "query",
+          "term": "editorial illustration poster design",
+          "target_folders": [
+            "07"
+          ],
+          "weight": 1.2,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        },
+        {
+          "id": "pinterest_q_environment",
+          "type": "query",
+          "term": "atmospheric environment concept art",
+          "target_folders": [
+            "01"
+          ],
+          "weight": 1.0,
+          "status": "active",
+          "stats": {
+            "runs": 0,
+            "candidates_found": 0,
+            "passed": 0,
+            "rejected": 0,
+            "pass_rate": 0.0,
+            "avg_score": 0.0,
+            "last_run_at": null,
+            "consecutive_low_yield": 0
+          }
+        }
+      ]
+    }
+  }
+}

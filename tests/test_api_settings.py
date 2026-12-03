@@ -1,5 +1,8 @@
 import json
 import stat
+import subprocess
+import sys
+import os
 import pytest
 
 import api_settings as settings
@@ -32,3 +35,19 @@ def test_secret_pasted_into_model_name_is_not_saved(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         settings.save_config({'base_url': 'https://example.org/v1', 'model': 'secret-fixture-only', 'api_key': 'secret-fixture-only'})
     assert not settings.CONFIG_PATH.exists()
+
+
+def test_config_path_environment_reuses_existing_private_config(tmp_path):
+    path = tmp_path / 'shared config' / 'ai.json'
+    path.parent.mkdir()
+    path.write_text(json.dumps({'base_url': 'https://example.org/v1', 'model': 'fixture-model',
+                                'api_key': 'fixture-private-secret'}))
+    original = path.read_bytes()
+    code = 'import json, api_settings; print(json.dumps(api_settings.public_config()))'
+    result = subprocess.run([sys.executable, '-c', code], cwd=settings.ROOT,
+                            env={**os.environ, 'REFERENCE_HUB_CONFIG': str(path)},
+                            text=True, capture_output=True, timeout=10, check=True)
+    public = json.loads(result.stdout)
+    assert public['model'] == 'fixture-model' and public['key_configured']
+    assert 'fixture-private-secret' not in result.stdout
+    assert path.read_bytes() == original
