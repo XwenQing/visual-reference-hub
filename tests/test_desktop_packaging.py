@@ -70,3 +70,9 @@ def test_staged_directories_ignore_runtime_state_and_hash_every_file(tmp_path, m
                              | {name + '/keep.json' for name in build.STAGE_DIRS}
                              | {'安装与MCP说明.md'})
     assert all(build.digest(destination / name) == digest for name, digest in manifest.items())
+
+
+def test_windows_nsis_script_uses_windows_path_separator_for_payload():
+    script = (ROOT / 'desktop_installers/windows.nsi').read_text(encoding='utf-8')
+    assert r'File /r "${PAYLOAD}\*"' in script
+    assert 'File /r "${PAYLOAD}/*"' not in script

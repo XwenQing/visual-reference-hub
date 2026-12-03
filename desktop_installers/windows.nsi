@@ -66,7 +66,7 @@ Section "Install"
   SetShellVarContext current
   Call StopRunning
   SetOutPath "$INSTDIR"
-  File /r "${PAYLOAD}/*"
+  File /r "${PAYLOAD}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\VisualReferenceHub" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VisualReferenceHub" "DisplayName" "参考图工作台"

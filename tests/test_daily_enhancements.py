@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -359,7 +360,7 @@ def test_live_user_label_is_read_without_returning_page_data(platform):
 def test_chrome_launch_uses_only_app_owned_profile(config, monkeypatch):
     verify = Mock(side_effect=[httpx.ConnectError('offline'), {}])
     monkeypatch.setattr(auth._Browser, 'verify', verify)
-    monkeypatch.setattr(auth, 'CHROME', ROOT / '.venv/bin/python')
+    monkeypatch.setattr(auth, 'CHROME', Path(sys.executable))
     launch = Mock()
     monkeypatch.setattr(auth.subprocess, 'Popen', launch)
     monkeypatch.setenv('REFERENCE_HUB_AUTH_CDP_PORT', '19336')
