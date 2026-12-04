@@ -722,14 +722,18 @@ def _active_progress(data_dir, small=False):
     return value
 
 
+_progress_lock = threading.Lock()
+
+
 def _update_progress(data_dir, run_id, updates):
-    path = _progress_path(data_dir, run_id)
-    old = _read(path, {}) or {}
-    old.update(updates)
-    old['run_id'] = run_id
-    old['updated_at'] = now()
-    atomic_json(path, old)
-    return old
+    with _progress_lock:
+        path = _progress_path(data_dir, run_id)
+        old = _read(path, {}) or {}
+        old.update(updates)
+        old['run_id'] = run_id
+        old['updated_at'] = now()
+        atomic_json(path, old)
+        return old
 
 
 @router.post('/auto-run/start', status_code=202)
@@ -840,9 +844,10 @@ def auto_run_cancel(run_id: str):
             raise HTTPException(404, '自动采集任务不存在')
         if value.get('state') not in {'queued','running'}:
             return _public(value)
+        updated = _update_progress(app.config.data_dir, run_id, {'cancel_requested':True})
         event = _run_events.get(run_id)
         if event:
             event.set()
-        return _public(_update_progress(app.config.data_dir, run_id, {'cancel_requested':True}))
+        return _public(updated)
     finally:
         app.close(); app.eagle.client.close()
