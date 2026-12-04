@@ -74,8 +74,8 @@ def test_auto_run_rejects_invalid_bounds(client, monkeypatch, body):
 def test_auth_status_is_fast_filesystem_only_and_version_matches(config, client, monkeypatch):
     monkeypatch.setattr(auth, '_browser', Mock(side_effect=AssertionError('must not connect')))
     monkeypatch.setattr(auth.subprocess, 'Popen', Mock(side_effect=AssertionError('must not launch')))
-    assert hub.VERSION == '0.20.0'
-    assert '?v=0.20.0' in (ROOT / 'static/index.html').read_text()
+    assert hub.VERSION == '0.20.1'
+    assert '?v=0.20.1' in (ROOT / 'static/index.html').read_text()
     result = client.get(PREFIX + '/auth/status')
     assert result.status_code == 200
     assert isinstance(result.json()['chrome_available'], bool)

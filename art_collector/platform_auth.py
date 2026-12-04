@@ -413,9 +413,11 @@ def get_all_status(config, refresh=False):
                   'logged_in': p['xiaohongshu']['logged_in'] is True,
                   'state': xhs_state if xhs_state != 'checking' else 'offline',
                   'detail': p['xiaohongshu']['detail']}
+    from art_collector import douyin_cli
     return {'chrome_available': _chrome_executable() is not None,
             'pixiv': _status(config, 'pixiv'), 'weibo': _status(config, 'weibo'),
-            'xiaohongshu': xhs_legacy, **snapshot}
+            'xiaohongshu': xhs_legacy,
+            'douyin': douyin_cli.get_status(refresh=refresh), **snapshot}
 
 
 def _write_jar(config, platform, jar):

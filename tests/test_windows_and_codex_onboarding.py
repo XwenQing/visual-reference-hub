@@ -384,7 +384,7 @@ def test_onboarding_schema_is_local_only_and_redacts_all_details(isolated, monke
         assert response.status_code == 200
         assert client.get('/api/onboarding/status', headers={'host': 'evil.example'}).status_code == 403
     body = response.json()
-    assert body['version'] == '0.20.0'
+    assert body['version'] == '0.20.1'
     assert body['os'] == {'darwin': 'macos', 'win32': 'windows', 'linux': 'linux'}[target]
     assert body['root_dir'] == str(ROOT) and body['python_executable'] == sys.executable
     assert body['mcp_entry'] == str(ROOT / 'reference_mcp.py')
@@ -425,7 +425,7 @@ def test_setup_dry_run_json_has_no_side_effects(isolated, monkeypatch, capsys):
     result = json.loads(capsys.readouterr().out)
     assert result['schedule']['times'] == ['09:00', '21:00']
     assert result['schedule']['limit'] == 60 and result['dry_run']
-    assert len(result['skill_copies']) == 2
+    assert len(result['skill_copies']) == 4
     assert any(command[1:4] == ['mcp', 'add', 'visual-reference-hub'] for command in result['commands'])
     schedule = next(command for command in result['commands'] if 'install-schedule' in command)
     assert schedule[schedule.index('--platforms') + 1] == 'pinterest,pixiv'
@@ -441,7 +441,8 @@ def test_setup_skip_flags_and_skill_copy_are_idempotent(isolated, monkeypatch):
     assert first['configured'] and second['configured']
     assert not first['commands']
     for path in first['skill_copies']:
-        assert Path(path).read_bytes() == (ROOT / 'skills/visual-reference-hub/SKILL.md').read_bytes()
+        skill_name = Path(path).parent.name
+        assert Path(path).read_bytes() == (ROOT / 'skills' / skill_name / 'SKILL.md').read_bytes()
 
 
 def test_setup_cli_subprocess_dry_run_json(tmp_path):

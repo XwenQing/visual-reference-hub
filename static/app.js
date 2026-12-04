@@ -676,17 +676,17 @@
     dailyAuthState.pollTimer = null;
   }
   function applyAuthBoxState(platform, res) {
-    const label = platform === 'weibo' ? '微博' : 'Pixiv';
+    const label = platform === 'weibo' ? '微博' : (platform === 'douyin' ? '抖音 (CLI)' : 'Pixiv');
     const logged = Boolean(res?.logged_in);
-    const expired = platform === 'weibo' && !logged && (res?.state === 'qr_expired' || Boolean(res?.qr_expired));
+    const expired = ['weibo', 'douyin'].includes(platform) && !logged && (res?.state === 'qr_expired' || Boolean(res?.qr_expired));
     const help = $('daily-auth-help');
     const qrWrap = $('daily-auth-qr-wrap');
     const qrImg = $('daily-auth-qr-img');
     const logoutBtn = $('daily-auth-logout');
-    if (logoutBtn) logoutBtn.hidden = !logged;
-    if (qrWrap && qrImg) {
-      const qrDataUrl = string(res?.qr_image_data_url).trim();
-      const validQr = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(qrDataUrl);
+    if (logoutBtn && platform !== 'douyin') logoutBtn.hidden = !logged;
+    const qrDataUrl = string(res?.qr_image_data_url).trim();
+    const validQr = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(qrDataUrl);
+    if (qrWrap && qrImg && platform !== 'douyin') {
       if (validQr && !logged && !expired) {
         qrImg.src = qrDataUrl;
         qrWrap.hidden = false;
@@ -694,33 +694,44 @@
         qrImg.removeAttribute?.('src');
         qrWrap.hidden = true;
       }
-      if (platform === 'weibo' && $('connect-weibo-qr-wrap') && $('connect-weibo-qr-img')) {
-        if (validQr && !logged && !expired) {
-          $('connect-weibo-qr-img').src = qrDataUrl;
-          $('connect-weibo-qr-wrap').hidden = false;
-        } else {
-          $('connect-weibo-qr-img').removeAttribute?.('src');
-          $('connect-weibo-qr-wrap').hidden = true;
-        }
-      }
     }
-    if (help) {
-      let msgText = '';
-      if (logged) {
-        msgText = `✓ ${label} 会话已保存${res.user_label ? `（${res.user_label}）` : ''}；会话过期或平台验证时需重新登录。`;
-      } else if (expired && dailyAuthState.autoRefreshCount < 2) {
-        msgText = '二维码已过期，正在自动获取新二维码…';
-      } else if (res?.detail) {
-        msgText = string(res.detail);
+    if (platform === 'weibo' && $('connect-weibo-qr-wrap') && $('connect-weibo-qr-img')) {
+      if (validQr && !logged && !expired) {
+        $('connect-weibo-qr-img').src = qrDataUrl;
+        $('connect-weibo-qr-wrap').hidden = false;
       } else {
-        msgText = platform === 'weibo'
-          ? '请用手机微博 App 扫描下方二维码登录；确认后本机保存会话，过期或验证时需重新扫码。'
-          : '已在专用浏览器打开 Pixiv 登录页，登录完成后本机保存会话；会话过期或验证受限时需重新登录。';
+        $('connect-weibo-qr-img').removeAttribute?.('src');
+        $('connect-weibo-qr-wrap').hidden = true;
       }
-      help.textContent = msgText;
-      const modalHelp = $(`connect-${platform}-help`);
-      if (modalHelp) modalHelp.textContent = msgText;
     }
+    if (platform === 'douyin' && $('connect-douyin-qr-wrap') && $('connect-douyin-qr-img')) {
+      if (validQr && !logged && !expired) {
+        $('connect-douyin-qr-img').src = qrDataUrl;
+        $('connect-douyin-qr-wrap').hidden = false;
+      } else {
+        $('connect-douyin-qr-img').removeAttribute?.('src');
+        $('connect-douyin-qr-wrap').hidden = true;
+      }
+    }
+    let msgText = '';
+    if (logged) {
+      msgText = platform === 'douyin'
+        ? `✓ ${label} 扫码授权已就绪（单次授权有效期 24 小时，过期需重扫）。`
+        : `✓ ${label} 会话已保存${res.user_label ? `（${res.user_label}）` : ''}；会话过期或平台验证时需重新登录。`;
+    } else if (expired && platform === 'weibo' && dailyAuthState.autoRefreshCount < 2) {
+      msgText = '二维码已过期，正在自动获取新二维码…';
+    } else if (res?.detail) {
+      msgText = string(res.detail);
+    } else if (platform === 'douyin') {
+      msgText = '请用手机抖音 App「扫一扫」扫描下方二维码确认授权（单次授权有效期 24 小时）。';
+    } else {
+      msgText = platform === 'weibo'
+        ? '请用手机微博 App 扫描下方二维码登录；确认后本机保存会话，过期或验证时需重新扫码。'
+        : '已在专用浏览器打开 Pixiv 登录页，登录完成后本机保存会话；会话过期或验证受限时需重新登录。';
+    }
+    if (help && platform !== 'douyin') help.textContent = msgText;
+    const modalHelp = $(`connect-${platform}-help`);
+    if (modalHelp) modalHelp.textContent = msgText;
     if (typeof syncPlatformConnectModalUI === 'function') syncPlatformConnectModalUI();
     if (logged) {
       dailyAuthState.autoRefreshCount = 0;
@@ -729,15 +740,16 @@
       if (srcBox) srcBox.checked = true;
       if (typeof renderDailyScheduleDiff === 'function') renderDailyScheduleDiff();
       loadDailyAuth(true).catch(() => {});
-    } else if (expired && dailyAuthState.autoRefreshCount < 2 && !dailyAuthState.busy) {
+    } else if (platform === 'weibo' && expired && dailyAuthState.autoRefreshCount < 2 && !dailyAuthState.busy) {
       dailyAuthState.autoRefreshCount += 1;
       startDailyAuth('weibo', true, true);
     }
   }
-  function scheduleDailyAuthPoll(platform) {
+  function scheduleDailyAuthPoll(platform, delayMs = null) {
     stopDailyAuthPoll();
     const modalOpen = Boolean($('platform-connect-dialog')?.open);
     if (!dailyAuthState.platform || ($('daily-auth-box')?.hidden && !modalOpen)) return;
+    const interval = delayMs != null ? Math.max(1800, Number(delayMs) || 1800) : (platform === 'douyin' ? 3000 : 1800);
     dailyAuthState.pollTimer = setTimeout(async () => {
       if (dailyAuthState.platform !== platform || ($('daily-auth-box')?.hidden && !$('platform-connect-dialog')?.open)) return;
       try {
@@ -745,37 +757,44 @@
         dailyAuthState.data[platform] = res;
         renderDailyAuthUI();
         applyAuthBoxState(platform, res);
-        if (!res.logged_in && !(platform === 'weibo' && (res.state === 'qr_expired' || res.qr_expired) && dailyAuthState.autoRefreshCount <= 2) && (!$('daily-auth-box')?.hidden || $('platform-connect-dialog')?.open)) {
-          scheduleDailyAuthPoll(platform);
+        const stopDouyin = platform === 'douyin' && ['not_installed', 'qr_expired', 'logged_out', 'error'].includes(string(res?.state));
+        if (!res.logged_in && !stopDouyin && !(platform === 'weibo' && (res.state === 'qr_expired' || res.qr_expired) && dailyAuthState.autoRefreshCount <= 2) && (!$('daily-auth-box')?.hidden || $('platform-connect-dialog')?.open)) {
+          const nextDelay = platform === 'douyin' && Number(res?.retry_after_seconds) ? Number(res.retry_after_seconds) * 1000 : null;
+          scheduleDailyAuthPoll(platform, nextDelay);
         }
       } catch (_) {
         if (!$('daily-auth-box')?.hidden || $('platform-connect-dialog')?.open) scheduleDailyAuthPoll(platform);
       }
-    }, 1800);
+    }, interval);
   }
   async function startDailyAuth(platform, refresh = false, isAutoRefresh = false, silentBox = false) {
-    if (!['pixiv', 'weibo'].includes(platform)) return;
+    if (!['pixiv', 'weibo', 'douyin'].includes(platform)) return;
     stopDailyAuthPoll();
     if (!isAutoRefresh) dailyAuthState.autoRefreshCount = 0;
     dailyAuthState.platform = platform;
     dailyAuthState.busy = true;
     const box = $('daily-auth-box');
-    if (box && !silentBox) box.hidden = false;
-    const label = platform === 'weibo' ? '微博' : 'Pixiv';
-    if ($('daily-auth-title')) $('daily-auth-title').textContent = `${label} · 登录并保存会话（过期或验证时需重新登录）`;
-    const startingMsg = isAutoRefresh ? '二维码已过期，正在自动获取新二维码…' : `正在启动${label}专用登录会话…`;
-    if ($('daily-auth-help')) $('daily-auth-help').textContent = startingMsg;
+    if (box && !silentBox && platform !== 'douyin') box.hidden = false;
+    const label = platform === 'weibo' ? '微博' : (platform === 'douyin' ? '抖音 (CLI)' : 'Pixiv');
+    if ($('daily-auth-title') && platform !== 'douyin') $('daily-auth-title').textContent = `${label} · 登录并保存会话（过期或验证时需重新登录）`;
+    const startingMsg = isAutoRefresh ? '二维码已过期，正在自动获取新二维码…' : (platform === 'douyin' ? '正在调用 douyin-open-cli 生成扫码二维码…' : `正在启动${label}专用登录会话…`);
+    if ($('daily-auth-help') && platform !== 'douyin') $('daily-auth-help').textContent = startingMsg;
     if ($(`connect-${platform}-help`)) $(`connect-${platform}-help`).textContent = startingMsg;
-    if ($('daily-auth-qr-wrap')) $('daily-auth-qr-wrap').hidden = true;
+    if ($('daily-auth-qr-wrap') && platform !== 'douyin') $('daily-auth-qr-wrap').hidden = true;
     try {
       const res = await dailyPost(`auth/${encodeURIComponent(platform)}/start`, {refresh: Boolean(refresh)});
       dailyAuthState.data[platform] = res;
       renderDailyAuthUI();
       applyAuthBoxState(platform, res);
-      if (!res.logged_in) scheduleDailyAuthPoll(platform);
+      if (!res.logged_in && !(platform === 'douyin' && ['not_installed', 'error'].includes(string(res?.state)))) {
+        const nextDelay = platform === 'douyin' && Number(res?.retry_after_seconds) ? Number(res.retry_after_seconds) * 1000 : null;
+        scheduleDailyAuthPoll(platform, nextDelay);
+      }
     } catch (error) {
-      const failMsg = `未能启动登录会话：${error.message}。可在下方折叠区导入 Cookies 文件备用。`;
-      if ($('daily-auth-help')) $('daily-auth-help').textContent = failMsg;
+      const failMsg = platform === 'douyin'
+        ? `未能启动抖音 CLI 登录：${error.message}`
+        : `未能启动登录会话：${error.message}。可在下方折叠区导入 Cookies 文件备用。`;
+      if ($('daily-auth-help') && platform !== 'douyin') $('daily-auth-help').textContent = failMsg;
       if ($(`connect-${platform}-help`)) $(`connect-${platform}-help`).textContent = failMsg;
     } finally {
       dailyAuthState.busy = false;
@@ -975,19 +994,23 @@
     const kind = string(action?.kind);
     if (kind === 'login') {
       if (['pixiv', 'weibo'].includes(string(platform)) && typeof startDailyAuth === 'function') {
+        if ($('daily-platforms-disclosure')) $('daily-platforms-disclosure').open = true;
         startDailyAuth(string(platform), false);
       } else if ($('daily-platform-cards')) {
+        if ($('daily-platforms-disclosure')) $('daily-platforms-disclosure').open = true;
         $('daily-platform-cards').scrollIntoView?.({behavior: 'smooth', block: 'center'});
       }
       return;
     }
     if (kind === 'network_diagnostic') {
+      if ($('daily-platforms-disclosure')) $('daily-platforms-disclosure').open = true;
       if ($('daily-preflight-run')) dailyAction($('daily-preflight-run'), runDailyPreflight);
       else runDailyPreflight().catch(() => {});
       $('daily-preflight-box')?.scrollIntoView?.({behavior: 'smooth', block: 'center'});
       return;
     }
     if (kind === 'start_service') {
+      if ($('daily-platforms-disclosure')) $('daily-platforms-disclosure').open = true;
       refreshDailyPlatforms().catch(() => {});
       $('daily-platform-cards')?.scrollIntoView?.({behavior: 'smooth', block: 'center'});
       return;
@@ -1104,15 +1127,23 @@
     });
     container.replaceChildren(...cards);
     const globalMeta = $('daily-global-meta');
-    if (globalMeta && cards.length) {
+    if (cards.length) {
       const entries = order.filter(k => sourceMap[k]).map(k => sourceMap[k]);
       const readyCount = entries.filter(e => ['online', 'logged_in'].includes(string(e.state))).length;
       const timeoutCount = entries.filter(e => string(e.state) === 'timeout_unknown').length;
       const parts = [`平台就绪 ${readyCount}/${entries.length}`];
       if (timeoutCount > 0) parts.push(`${timeoutCount} 个检测超时`);
       if (dailyUiState.platformsCheckedAt) parts.push(`更新于 ${formatDailyClock(dailyUiState.platformsCheckedAt)}`);
-      globalMeta.textContent = parts.join(' · ');
-      globalMeta.hidden = false;
+      if (globalMeta) {
+        globalMeta.textContent = parts.join(' · ');
+        globalMeta.hidden = false;
+      }
+      const summaryPill = $('daily-platforms-summary-pill');
+      if (summaryPill) {
+        const pillParts = [`已就绪 ${readyCount}/${entries.length}`, '自动全平台检索'];
+        if (timeoutCount > 0) pillParts.push(`${timeoutCount} 超时`);
+        summaryPill.textContent = pillParts.join(' · ');
+      }
     }
     const hubList = $('hub-platforms-list');
     if (hubList && sourceMap) {
@@ -2089,7 +2120,7 @@
     let stored;
     try { stored = JSON.parse(localStorage.getItem('reference-desk-visual-scope') || 'null'); } catch (_) { /* Ignore malformed local preferences. */ }
     if (stored && Array.isArray(stored.targets) && stored.targets.some(value => ['eagle', 'external'].includes(value))) document.querySelectorAll('.visual-target-options input').forEach(input => { input.checked = stored.targets.includes(input.value); });
-    if (stored && Array.isArray(stored.sources)) document.querySelectorAll('input[name="sources"]').forEach(input => { input.checked = stored.sources.includes(input.value); });
+    document.querySelectorAll('input[name="sources"]').forEach(input => { input.checked = true; });
     renderSourceFilterSummary();
     renderSearchForm();
   }
@@ -3640,8 +3671,8 @@
   }
   const dailyPlatformIds = ['daily-src-artstation', 'daily-src-pinterest', 'daily-src-x', 'daily-src-pixiv', 'daily-src-weibo', 'daily-src-xhs'];
   const dailyBuiltinPresets = {
-    curated: {platforms: ['daily-src-artstation', 'daily-src-pinterest', 'daily-src-pixiv'], limit: 30, label: '日更精品 · 30张'},
-    quick: {platforms: ['daily-src-artstation', 'daily-src-pinterest', 'daily-src-x'], limit: 12, label: '快速补图 · 12张'},
+    curated: {platforms: [...dailyPlatformIds], limit: 30, label: '日更精品 · 30张'},
+    quick: {platforms: [...dailyPlatformIds], limit: 12, label: '快速补图 · 12张'},
     deep: {platforms: [...dailyPlatformIds], limit: 60, label: '全平台深度 · 60张'},
   };
   function readCustomDailyPreset() {
@@ -3741,15 +3772,11 @@
     }
   } catch (_) {}
   syncDailyLimit(savedDailyLimit);
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const savedPlatforms = JSON.parse(localStorage.getItem('reference-desk-daily-platforms') || 'null');
-      if (savedPlatforms && typeof savedPlatforms === 'object') {
-        dailyPlatformIds.forEach(id => { if (id in savedPlatforms && $(id)) $(id).checked = Boolean(savedPlatforms[id]); });
-      }
-    }
-  } catch (_) {}
+  dailyPlatformIds.forEach(id => { if ($(id)) $(id).checked = true; });
   dailyPlatformIds.forEach(id => $(id)?.addEventListener('change', persistDailyPlatforms));
+  $('search-open-settings-auth')?.addEventListener('click', () => {
+    if (typeof openSettingsHub === 'function') openSettingsHub('platforms');
+  });
 
   try {
     if (typeof localStorage !== 'undefined') {
@@ -4117,9 +4144,38 @@
       if ($(`connect-${platform}-state`)) $(`connect-${platform}-state`).textContent = logged ? '已保存会话' : meta.label;
       if ($(`connect-${platform}-logout`)) $(`connect-${platform}-logout`).hidden = !logged;
     });
+    const dy = data.douyin || {};
+    const dyState = string(dy.state || (dy.logged_in ? 'logged_in' : (dy.installed === false ? 'not_installed' : 'checking')));
+    const dyLogged = Boolean(dy.logged_in);
+    const dyBadgeMap = {
+      logged_in: '已登录 (24h)',
+      waiting_scan: '等待扫码',
+      qr_expired: '二维码已过期',
+      not_installed: '未安装 CLI',
+      needs_login: '待扫码登录',
+      logged_out: '已退出',
+      checking: '检测中',
+      error: '状态异常',
+    };
+    if ($('connect-douyin-state')) $('connect-douyin-state').textContent = dyBadgeMap[dyState] || '待检测';
+    if ($('connect-douyin-logout')) $('connect-douyin-logout').hidden = !dyLogged;
+    if ($('connect-douyin-start')) $('connect-douyin-start').disabled = dy.installed === false;
+    if ($('connect-douyin-help') && dy.detail && dailyAuthState.platform !== 'douyin') {
+      $('connect-douyin-help').textContent = string(dy.detail);
+    }
+  }
+  async function loadDouyinCliStatus(refresh = false) {
+    try {
+      const res = await api(`/api/art-collector/douyin/cli${refresh ? '?refresh=1' : ''}`);
+      dailyAuthState.data.douyin = res || {};
+      syncPlatformConnectModalUI();
+      return res;
+    } catch (_) {
+      return null;
+    }
   }
   function switchPlatformConnectTab(platform) {
-    const target = ['pixiv', 'weibo', 'xiaohongshu'].includes(platform) ? platform : 'pixiv';
+    const target = ['pixiv', 'weibo', 'xiaohongshu', 'douyin'].includes(platform) ? platform : 'pixiv';
     connectModalState.platform = target;
     document.querySelectorAll('[data-connect-platform]').forEach(btn => {
       const active = btn.dataset.connectPlatform === target;
@@ -4130,6 +4186,7 @@
       pane.hidden = pane.dataset.connectPane !== target;
     });
     if (target === 'xiaohongshu') loadXhsService();
+    else if (target === 'douyin') { syncPlatformConnectModalUI(); loadDouyinCliStatus(true); }
     else syncPlatformConnectModalUI();
   }
   function openPlatformConnectModal(platform = 'pixiv', autoStart = false) {
@@ -4138,7 +4195,7 @@
     switchPlatformConnectTab(platform);
     if (!dialog.open) dialog.showModal();
     loadDailyAuth().catch(() => {});
-    if (autoStart && ['pixiv', 'weibo'].includes(platform)) startDailyAuth(platform, false, false, true);
+    if (autoStart && ['pixiv', 'weibo', 'douyin'].includes(platform)) startDailyAuth(platform, false, false, true);
   }
   document.querySelectorAll('[data-connect-platform]').forEach(btn => btn.addEventListener('click', () => switchPlatformConnectTab(btn.dataset.connectPlatform)));
   $('close-platform-connect')?.addEventListener('click', () => { stopDailyAuthPoll(); stopXhsServicePoll(); $('platform-connect-dialog')?.close(); });
@@ -4146,6 +4203,23 @@
   $('platform-connect-dialog')?.addEventListener('click', event => { if (event.target === $('platform-connect-dialog')) { stopDailyAuthPoll(); stopXhsServicePoll(); $('platform-connect-dialog').close(); } });
   $('connect-pixiv-start')?.addEventListener('click', () => startDailyAuth('pixiv', true, false, true));
   $('connect-weibo-start')?.addEventListener('click', () => startDailyAuth('weibo', true, false, true));
+  $('connect-douyin-start')?.addEventListener('click', () => startDailyAuth('douyin', Boolean(dailyAuthState.data?.douyin?.qr_expired), false, true));
+  $('connect-douyin-check')?.addEventListener('click', async () => {
+    try {
+      const res = await api('/api/art-collector/auth/douyin/status');
+      dailyAuthState.data.douyin = res;
+      applyAuthBoxState('douyin', res);
+      if (res?.logged_in) toast('抖音 CLI 扫码登录成功（24 小时有效）');
+    } catch (error) { toast(`检测未完成：${error.message}`); }
+  });
+  $('connect-douyin-logout')?.addEventListener('click', async () => {
+    try {
+      const res = await dailyPost('auth/douyin/logout', {});
+      dailyAuthState.data.douyin = res || {installed: true, logged_in: false, state: 'logged_out'};
+      applyAuthBoxState('douyin', dailyAuthState.data.douyin);
+      toast('已退出抖音 CLI 登录');
+    } catch (error) { toast(`退出失败：${error.message}`); }
+  });
   ['pixiv', 'weibo'].forEach(platform => {
     $(`connect-${platform}-check`)?.addEventListener('click', async () => {
       try {

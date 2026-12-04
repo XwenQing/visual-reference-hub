@@ -39,7 +39,7 @@ from pydantic import AliasChoices, BaseModel, Field, PrivateAttr, field_validato
 from precision_search import PrecisionOptions
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.20.0"
+VERSION = "0.20.1"
 DATA = Path(os.getenv("REFERENCE_HUB_DATA", str(ROOT / "data"))).resolve()
 DATA.mkdir(parents=True, exist_ok=True)
 LOCK = threading.RLock()

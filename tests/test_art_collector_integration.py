@@ -752,9 +752,21 @@ def test_v0200_simplified_3tab_sidebar_settings_hub_xhs_and_0sample_gate():
     assert 'target="_blank"' in star_tag.group(0) and 'rel="noopener noreferrer"' in star_tag.group(0)
     assert 'GitHub 点 Star' in star_tag.group(0)
 
-    # 3. All 6 platforms checked by default & zero overpromising copy
+    # 3. All 6 daily platforms & all 9 search platforms checked by default, platform selectors hidden, disclosures collapsed by default
     for pid in ('daily-src-artstation', 'daily-src-pinterest', 'daily-src-x', 'daily-src-pixiv', 'daily-src-weibo', 'daily-src-xhs'):
         assert f'id="{pid}" type="checkbox" checked' in html, pid
+    assert '<div class="daily-platform-checks" aria-label="自动检索平台" hidden>' in html
+    assert '<fieldset class="source-fieldset" hidden>' in html
+    assert 'id="external-auto-sources-note"' in html
+    for src in ('pinterest', 'artstation', 'x', 'pixiv', 'huaban', 'behance', 'xiaohongshu', 'douyin', 'weibo'):
+        assert f'name="sources" value="{src}" checked' in html, src
+    for disc in ('daily-platforms-disclosure', 'daily-run-options-disclosure', 'daily-evo-disclosure'):
+        tag = re.search(rf'<details[^>]*id="{disc}"[^>]*>', html)
+        assert tag is not None, disc
+        assert ' open' not in tag.group(0), disc
+    auth_skill = (ROOT / 'skills/visual-reference-hub-auth/SKILL.md').read_text(encoding='utf-8')
+    for kw in ('Pixiv', '微博', '小红书', '花瓣', '抖音', 'douyin-open-cli', '24 小时'):
+        assert kw in auth_skill, kw
     for forbidden in ('永久记住', '一次登录后续免再扫', '并长期记住'):
         assert forbidden not in html and forbidden not in js, forbidden
 

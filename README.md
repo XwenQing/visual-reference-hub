@@ -1,4 +1,4 @@
-# 参考图工作台 · Visual Reference Hub (`v0.20.0`)
+# 参考图工作台 · Visual Reference Hub (`v0.20.1`)
 
 ## 独立离线安装包 `.exe` / `.dmg`（免 Python/PyPI，国内首选）
 

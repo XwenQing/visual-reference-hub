@@ -9,6 +9,8 @@ description: 根据文字、查询图片或图文组合检索 Eagle 相似素材
 
 ## 一键自动引导平台登录与环境体检
 
+全平台登录要求、会话有效期（含 Pixiv / 微博 / 小红书 / 花瓣 / 抖音及官方 `douyin-open-cli` 边界）与完整步骤已单独整理在配套技能 **`skills/visual-reference-hub-auth/SKILL.md`**（`visual-reference-hub-auth`），引导登录时请优先按该技能执行。
+
 用户粘贴工作台 `codex_auto_login_prompt` 或要求自动引导登录时，使用本机 MCP；不要直接打开凭据文件或导出浏览器 Cookie。
 
 1. `get_setup_verify()` → `get_platform_status(refresh=true)`，先报告环境阻塞项。

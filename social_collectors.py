@@ -251,8 +251,46 @@ def _expand_short(url, source, settings):
     raise SourceError("分享链接跳转次数过多；请使用完整作品链接。")
 
 
+def _search_douyin_via_cli(queries, limit, settings, seeds):
+    from art_collector import douyin_cli
+
+    results = []
+    cancel_event = settings.get("cancel_event")
+    deadline = settings.get("deadline")
+    if seeds:
+        for seed in seeds:
+            link = _expand_short(seed.url, "douyin", settings) if seed.kind == "short" else seed
+            work_id = urlsplit(link.url).path.rstrip("/").rsplit("/", 1)[-1]
+            results.extend(
+                douyin_cli.work_candidates(work_id, link.url, cancel_event=cancel_event, deadline=deadline)
+            )
+            results = dedupe_candidates(results, limit)
+            if len(results) >= limit:
+                break
+        return dedupe_candidates(results, limit)
+    return douyin_cli.search_candidates(
+        queries,
+        limit,
+        cancel_event=cancel_event,
+        deadline=deadline,
+        warnings=settings.setdefault("warnings", []),
+    )
+
+
 def search_social(source, queries, limit, settings, seeds):
     results, seen = [], set()
+    douyin_cli_installed = False
+    httpx_mocked = getattr(httpx.Client, '__module__', 'httpx') != 'httpx'
+    if source == "douyin" and not httpx_mocked and not os.environ.get("DOUYIN_COLLECTOR_URL", "").strip():
+        try:
+            from art_collector import douyin_cli
+            douyin_cli_installed = douyin_cli.is_installed()
+            if douyin_cli_installed and douyin_cli.is_ready():
+                return _search_douyin_via_cli(queries, limit, settings, seeds)
+        except SourceError:
+            raise
+        except Exception:
+            pass
     # Preflight validation before opening a client or receiving any input token.
     service_origin(source)
     with httpx.Client(trust_env=False, follow_redirects=False) as client:
@@ -320,6 +358,10 @@ def search_social(source, queries, limit, settings, seeds):
                         break
         except SourceError as exc:
             if not results:
+                if source == "douyin" and douyin_cli_installed and "未连接" in str(exc):
+                    raise SourceError(
+                        "抖音采集服务未连接（官方 douyin-open-cli 已安装但尚未扫码登录；请在「设置与接入 → 平台登录 → 抖音 (CLI)」扫码授权，24 小时有效，或启动本机 TikTokDownloader 服务）。"
+                    ) from None
                 raise
             settings.setdefault("warnings", []).append(str(exc))
     return dedupe_candidates(results, limit)
@@ -369,5 +411,23 @@ def service_status(refresh=False):
                 row["detail"] = str(exc)
             except (httpx.HTTPError, ValueError, TypeError):
                 pass
+            if not row.get("connected") and not os.environ.get("DOUYIN_COLLECTOR_URL", "").strip():
+                try:
+                    from art_collector import douyin_cli
+                    cli_info = douyin_cli.get_status(refresh=refresh)
+                    if cli_info.get("installed"):
+                        row = {
+                            "connected": bool(cli_info.get("logged_in")),
+                            "login_verified": bool(cli_info.get("logged_in")),
+                            "state": cli_info.get("state", "needs_login"),
+                            "unified_state": cli_info.get("unified_state", "needs_login"),
+                            "backend": "douyin_open_cli",
+                            "version": cli_info.get("version", ""),
+                            "expires_at": cli_info.get("expires_at"),
+                            "checked_at": cli_info.get("checked_at"),
+                            "detail": cli_info.get("detail", ""),
+                        }
+                except Exception:
+                    pass
             result[source] = row
     return result

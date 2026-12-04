@@ -39,8 +39,13 @@ def setup(args):
     daily = Path(os.environ.get('ART_COLLECTOR_DATA_DIR') or data / 'art_collector').expanduser().resolve()
     prefs = validate_auto_run(platforms=[p.strip() for p in args.platforms.split(',') if p.strip()],
                               limit=args.limit, defaults=saved_auto_run(daily))
-    source = ROOT / 'skills/visual-reference-hub/SKILL.md'
-    copies = [Path.home() / base / 'skills/visual-reference-hub/SKILL.md' for base in ('.codex', '.agents')]
+    skill_names = ('visual-reference-hub', 'visual-reference-hub-auth')
+    skill_pairs = [
+        (ROOT / 'skills' / name / 'SKILL.md', Path.home() / base / 'skills' / name / 'SKILL.md')
+        for name in skill_names
+        for base in ('.codex', '.agents')
+    ]
+    copies = [destination for _, destination in skill_pairs]
     commands = []
     only = args.only
     selected = lambda key: only is None or only == key
@@ -80,9 +85,9 @@ def setup(args):
     stage_map = {s['id']: s for s in stages}
     if selected('skills'):
       try:
-        if source.is_symlink() or not source.is_file():
-            raise ValueError('项目技能文件缺失或不是普通文件')
-        for destination in copies:
+        for source, destination in skill_pairs:
+            if source.is_symlink() or not source.is_file():
+                raise ValueError('项目技能文件缺失或不是普通文件')
             if destination.is_symlink() or (destination.exists() and not destination.is_file()):
                 raise ValueError('技能目标必须是普通文件')
             destination.parent.mkdir(parents=True, exist_ok=True)

@@ -27,7 +27,7 @@ from art_collector.evolution_engine import EvolutionEngine
 from art_collector.service import Application
 from art_collector.downloader import diagnose_download, MEDIA_HOSTS, _resolve_addresses, _TUN_FAKE_IP, is_tun_fake_ip
 from art_collector.scheduler import schedule, LABEL
-from art_collector import platform_auth, xhs_service
+from art_collector import douyin_cli, platform_auth, xhs_service
 from art_collector.storage import FileLock, atomic_json
 from art_collector.config import DEFAULT_AUTO_RUN, now
 from art_collector.service import AlreadyRunningError, RunCancelled, new_run_id
@@ -216,14 +216,20 @@ def _auth_platform(platform: str):
     return platform
 
 
+def _auth_login_platform(platform: str):
+    if platform not in (*platform_auth.PLATFORMS, 'douyin'):
+        raise HTTPException(400, '不支持的登录平台')
+    return platform
+
+
 def _auth_action(action, platform=None):
     if platform is not None:
-        _auth_platform(platform)
+        _auth_login_platform(platform)
     with _application() as app:
         try:
             return _public(action(app.config))
         except Exception:
-            raise HTTPException(400, '登录操作未完成，请检查专用 Chrome 或有效的 Cookies 文件后重试。') from None
+            raise HTTPException(400, '登录操作未完成，请检查专用 Chrome、抖音 CLI 或有效的 Cookies 文件后重试。') from None
 
 
 @router.get('/capabilities')
@@ -256,6 +262,11 @@ def xhs_service_start():
 def xhs_service_stop():
     with _application() as app:
         return _public(xhs_service.stop_service(app.config))
+
+
+@router.get('/douyin/cli')
+def douyin_cli_status(refresh: bool = False):
+    return _public(douyin_cli.get_status(refresh=refresh))
 
 
 @router.get('/auth/status')
@@ -336,18 +347,24 @@ def _download_preflight_locked(body):
                                 'next_action': None if failed is None else {'kind':'network_diagnostic','label':'检查网络和 DNS','zone':'D'}}})
 
 
-@router.post('/auth/{platform}/start', dependencies=[Depends(_auth_platform)])
+@router.post('/auth/{platform}/start', dependencies=[Depends(_auth_login_platform)])
 def auth_start(platform: str, body: AuthStartRequest | None = None):
+    if platform == 'douyin':
+        return _public(douyin_cli.start_login(refresh=body.refresh if body else False))
     return _auth_action(lambda config: platform_auth.start_login(config, platform, refresh=body.refresh if body else False), platform)
 
 
-@router.get('/auth/{platform}/status', dependencies=[Depends(_auth_platform)])
+@router.get('/auth/{platform}/status', dependencies=[Depends(_auth_login_platform)])
 def auth_poll(platform: str):
+    if platform == 'douyin':
+        return _public(douyin_cli.poll_login())
     return _auth_action(lambda config: platform_auth.poll_status(config, platform), platform)
 
 
-@router.post('/auth/{platform}/logout', dependencies=[Depends(_auth_platform)])
+@router.post('/auth/{platform}/logout', dependencies=[Depends(_auth_login_platform)])
 def auth_logout(platform: str):
+    if platform == 'douyin':
+        return _public(douyin_cli.logout())
     return _auth_action(lambda config: platform_auth.logout(config, platform), platform)
 
 

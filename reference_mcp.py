@@ -367,7 +367,7 @@ def _folder(value: Any, base_url: str) -> dict:
 
 
 PlatformName = Literal['artstation', 'pinterest', 'x_twitter', 'pixiv', 'weibo', 'xiaohongshu']
-LoginPlatform = Literal['pixiv', 'weibo']
+LoginPlatform = Literal['pixiv', 'weibo', 'douyin']
 XhsAction = Literal['install', 'start', 'stop']
 _PLATFORM_NAMES = ('artstation', 'pinterest', 'x_twitter', 'pixiv', 'weibo', 'xiaohongshu')
 _LOGIN_STATES = {'logged_in', 'logged_out', 'expired', 'waiting_login', 'waiting_scan', 'scanned',
@@ -387,9 +387,16 @@ def _timestamp(value):
 def _login_summary(value, platform):
     value = _object(value)
     state = _enum(value.get('state'), _LOGIN_STATES)
+    if platform == 'douyin':
+        detail = '抖音 CLI 授权已就绪（单次授权有效期 24 小时，过期需重扫）' if value.get('logged_in') is True else (
+            '未检测到本机 douyin-open-cli，请按官方指南安装后再扫码登录' if state == 'not_installed'
+            else '请在工作台「平台连接 → 抖音 (CLI)」扫描二维码完成授权（单次有效期 24 小时）'
+        )
+    else:
+        detail = _SESSION_NOTE if value.get('logged_in') is True else '请在工作台或专用浏览器完成登录或验证'
     return {'platform': platform, 'state': state, 'logged_in': value.get('logged_in') is True,
         'checked_at': _timestamp(value.get('checked_at')),
-        'detail': _SESSION_NOTE if value.get('logged_in') is True else '请在工作台或专用浏览器完成登录或验证',
+        'detail': detail,
         'qr_expired': value.get('qr_expired') is True}
 
 
@@ -477,14 +484,14 @@ class ReferenceHubClient:
             'hosts': hosts, 'summary': {'ok': _object(value.get('summary', {})).get('ok') is True}}
 
     async def start_platform_login(self, platform: LoginPlatform, refresh: bool = False) -> dict:
-        if platform not in ('pixiv', 'weibo') or type(refresh) is not bool:
-            raise BridgeError('登录仅支持 pixiv/weibo，refresh 必须是布尔值')
+        if platform not in ('pixiv', 'weibo', 'douyin') or type(refresh) is not bool:
+            raise BridgeError('登录仅支持 pixiv/weibo/douyin，refresh 必须是布尔值')
         value = await self._request('POST', f'/api/art-collector/auth/{platform}/start', payload={'refresh': refresh}, timeout=60)
         return {**_login_summary(value, platform), 'workbench_url': self.base_url}
 
     async def poll_platform_login(self, platform: LoginPlatform) -> dict:
-        if platform not in ('pixiv', 'weibo'):
-            raise BridgeError('登录仅支持 pixiv/weibo')
+        if platform not in ('pixiv', 'weibo', 'douyin'):
+            raise BridgeError('登录仅支持 pixiv/weibo/douyin')
         value = await self._request('GET', f'/api/art-collector/auth/{platform}/status', timeout=30)
         return {**_login_summary(value, platform), 'workbench_url': self.base_url}
 

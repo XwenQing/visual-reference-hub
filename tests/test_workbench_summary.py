@@ -105,7 +105,7 @@ def test_summary_combines_collections_persisted_and_memory_jobs_and_daily(workbe
 
     assert response.status_code == 200
     assert response.json() == {
-        'version': '0.20.0',
+        'version': '0.20.1',
         'eagle': {'available': True, 'library_name': '参考图库', 'collection_count': 3, 'total_items': 17},
         'jobs': {'total': 4, 'active': 3, 'latest_status': 'waiting'},
         'daily': {'available': True, 'pending_count': 1, 'schedule_times': ['08:30', '20:15'],
