@@ -24,7 +24,9 @@ async def check_session(session: ClientSession) -> dict:
     initialized = await session.initialize()
     tools = await session.list_tools()
     names = {tool.name for tool in tools.tools}
-    assert {'get_status', 'list_jobs', 'search_references', 'get_job', 'visual_search_references'} <= names
+    assert {'get_status', 'list_jobs', 'search_references', 'get_job', 'visual_search_references',
+            'get_setup_verify', 'get_platform_status', 'run_download_preflight', 'start_platform_login',
+            'poll_platform_login', 'get_xhs_service_status', 'manage_xhs_service'} <= names
     result = await session.call_tool('list_jobs', {'limit': 2})
     assert not result.isError, result
     assert result.structuredContent['total'] == 0, result

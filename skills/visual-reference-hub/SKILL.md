@@ -7,6 +7,17 @@ description: 根据文字、查询图片或图文组合检索 Eagle 相似素材
 
 先定位包含 `reference_cli.py` 和 `app.py` 的仓库根目录。skill 保留在仓库中时，根目录是本 skill 目录的上两级；独立复制安装后使用用户提供的仓库位置。使用仓库的 `.venv/bin/python`，配置和完整操作说明见仓库 `README.md`。不要继承其他用户的接口或运行数据。
 
+## 一键自动引导平台登录与环境体检
+
+用户粘贴工作台 `codex_auto_login_prompt` 或要求自动引导登录时，使用本机 MCP；不要直接打开凭据文件或导出浏览器 Cookie。
+
+1. `get_setup_verify()` → `get_platform_status(refresh=true)`，先报告环境阻塞项。
+2. 用户选择小红书时 `get_xhs_service_status()`；未安装用 `manage_xhs_service(action="install")`，每 2–5 秒查询同一服务状态，直到 `ready` / `failed`。安装后 `manage_xhs_service(action="start")`，继续查状态。首次浏览器下载约 181 MB，向用户说明阶段和实际字节进度；失败不循环重装。不启动用户未选择的平台。
+3. 对未登录的 Pixiv / 微博调用 `start_platform_login(platform="pixiv" / "weibo")`；用户本人在专用窗口或工作台扫码，再每 2–5 秒 `poll_platform_login(platform=...)`。二维码过期时显式 `start_platform_login(platform="weibo", refresh=true)`。等待约两分钟仍未完成时报告待用户操作，后续继续查询，不反复打开窗口。小红书扫码需用户在本机服务支持的界面完成，服务启动不等于登录成功。
+4. `run_download_preflight(platforms=[用户所选平台])`；分别报告安装、服务在线、会话状态和下载链路。会话过期或平台验证时需重新登录，保存状态不代表当次采集已通过验证。该流程不创建搜图任务、不写 Eagle、不新增定时任务。
+
+这些工具只访问本机 HTTP 接口；MCP 状态输出不包含 Cookie、令牌、私有路径或原始服务日志。登录二维码请在工作台查看。服务安装只写应用数据目录，支持 Windows/macOS amd64/arm64，不安装系统常驻项。工作台重启后不凭旧 PID 停止未知进程。
+
 ## 视觉搜索流程
 
 用户提供查询图片或要求找相似图时，优先使用视觉搜索，让工作台负责探索、Eagle 保存精选。CLI 视觉命令需连接运行中的本机服务（默认 `http://127.0.0.1:8766`，可用 `--url` / `REFERENCE_HUB_URL` 指定）；普通 `run` 仍无需常驻服务。先用状态接口确认服务与当前 Eagle 库，不为配置验证新建模型图片任务。
@@ -92,7 +103,7 @@ Eagle 导入、新建合集、编辑与收藏会写入用户的实际素材库�
 
 Pinterest 支持关键词、指定Pin和画板；作者/画板提取为公开匿名路线，不使用关键词搜索的Cookie文件。ArtStation 详情受限时可能只有作品封面，标题会标记。Behance 关键词搜索、指定作品链接及 X 关键词搜索和公开帖子图片导入为实验支持。Behance 最多尝试3个关键词；只采作品图片模块，详情受限时标题标注作品封面。X 无帖子链接时按需求自动搜索（最多 3 个关键词）；也接受 `x.com` / `twitter.com` 的 `/status/<数字>` 或 `/i/web/status/<数字>` 链接，仅导入指定帖子；`/photo`、搜索页、用户页和视频会被拒绝或跳过。自动搜索得到候选不等于图片实际下载成功，分别核对来源和文件。一个图源失败后允许其他图源完成，不持续重复撞失败来源。
 
-小红书和抖音通过用户单独启动的本机采集服务接入：小红书使用 `xiaohongshu-mcp` 的 `/api/v1/feeds/search`、`/api/v1/feeds/detail`，抖音使用 TikTokDownloader 的 `/douyin/search/general`、`/douyin/detail`。两者均需登录或令牌，服务未连接时任务会明确失败。小红书只读取图文笔记图片；抖音只读取图集图片，视频作品只保留封面，不请求或下载视频地址。图片 URL 只接受对应平台 CDN，短链只跟随官方分享域名；不会读取日常浏览器 Cookie，也不会回退未授权网页抓取。没有可靠跨批游标时消费当前候选后停止。X 多链接失败时保留其他成功图片，检查逐来源警告。
+小红书通过工作台管理或用户单独启动的本机采集服务接入；抖音通过用户单独启动的本机采集服务接入：小红书使用 `xiaohongshu-mcp` 的 `/api/v1/feeds/search`、`/api/v1/feeds/detail`，抖音使用 TikTokDownloader 的 `/douyin/search/general`、`/douyin/detail`。两者均需登录或令牌，服务未连接时任务会明确失败。小红书只读取图文笔记图片；抖音只读取图集图片，视频作品只保留封面，不请求或下载视频地址。图片 URL 只接受对应平台 CDN，短链只跟随官方分享域名；不会读取日常浏览器 Cookie，也不会回退未授权网页抓取。没有可靠跨批游标时消费当前候选后停止。X 多链接失败时保留其他成功图片，检查逐来源警告。
 
 匿名 Pinterest 采集先行。需要登录时告知用户当前限制；工具不会自动导出浏览器 Cookie。仅在用户主动提供路径时传入 `pinterest_cookies`。不要将 Cookie、私密登录页内容写入需求、交接或模型输入。
 

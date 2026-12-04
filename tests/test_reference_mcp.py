@@ -86,7 +86,8 @@ def test_sdk_registers_only_fixed_tools_with_explicit_side_effects():
     assert set(tools) == {"get_status", "search_references", "list_jobs", "get_job", "cancel_job",
                          "list_eagle_collections", "get_eagle_collection", "search_eagle_items", "import_to_eagle", "get_export_links",
                          "upload_reference_image", "visual_search_references", "get_visual_search", "retry_visual_external", "import_visual_to_eagle",
-                         "set_visual_feedback", "cancel_visual_search"}
+                         "set_visual_feedback", "cancel_visual_search", "get_platform_status", "run_download_preflight",
+                         "start_platform_login", "poll_platform_login", "get_xhs_service_status", "manage_xhs_service", "get_setup_verify"}
     assert tools["get_status"].annotations.readOnlyHint is True
     assert tools["search_references"].annotations.openWorldHint is True
     assert tools["search_references"].annotations.readOnlyHint is False

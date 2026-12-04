@@ -1,9 +1,33 @@
 # 参考图工作台（Visual Reference Hub）Windows / macOS & Codex 图文使用指南
 
+## 独立离线安装包 `.exe` / `.dmg`（免 Python/PyPI，国内首选）
+
+直接在 [GitHub Releases](https://github.com/XwenQing/visual-reference-hub/releases) 下载 Windows `ReferenceDesk-<版本>-windows-x64-setup.exe` 或 macOS `ReferenceDesk-<版本>-macos-arm64.dmg` / `macos-x64.dmg`。安装包自带运行环境；下载后安装与启动无需访问 PyPI，平台采集仍需网络。
+
+**极速测速引导器一行命令**（引导器本身需要联网，测速直连与镜像，显示下载进度，严格校验 SHA-256 后才安装）：
+
+Windows PowerShell：
+
+```powershell
+irm https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/bootstrap.ps1 | iex
+```
+
+macOS 终端：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/bootstrap.sh | bash
+```
+
+已下载源码也可双击 `极速一键安装_Windows.bat` / `极速一键安装_macOS.command`。`REFERENCE_HUB_MIRRORS` 可用逗号分隔的 HTTPS 镜像域名前缀覆盖默认镜像（`https://ghfast.top/`、`https://gh-proxy.com/`）；直连始终参与测速。原始引导脚本首次下载仍需能访问 `raw.githubusercontent.com`，受阻时请手动下载 Releases 安装包或在源码中运行引导器。镜像会接收公开下载请求；校验文件和安装包来自同一发布，SHA-256 用于一致性检查，请选择你信任的线路。缺失校验记录、重复记录或校验失败均中止安装。
+
+安装后会尝试注册已安装的 Codex MCP，并打开 `http://127.0.0.1:8766/`；没有 Codex 时显示可复制的接入命令。引导器不安装 Codex，不自动启用每日采集。macOS 拷贝到 `/Applications` 需要相应目录权限；权限、签名或系统提示请本人按系统流程处理。Windows 使用当前用户安装目录，执行 `/S` 静默安装。
+
+[如果对你有帮助，欢迎点击项目右上角 **Star** 收藏支持](https://github.com/XwenQing/visual-reference-hub)（如果对你有帮助，欢迎前往 GitHub 点 Star 收藏支持本项目）。
+
 > 适用版本：**v0.19.0+** · 双端一致体验（Windows 10/11 & macOS 13+）
 > GitHub 仓库：<https://github.com/XwenQing/visual-reference-hub>
 
-本指南面向**第一次接触本工作台、主要使用 Codex（或兼容 MCP 的 AI 助手）**的用户，完整说明安装前提、一键部署、每日自动搜集、平台一次扫码/登录持久化与注意事项。
+本指南面向**第一次接触本工作台、主要使用 Codex（或兼容 MCP 的 AI 助手）**的用户，完整说明安装前提、一键部署、每日自动搜集、平台登录会话保存与失效处理与注意事项。
 
 ---
 
@@ -27,9 +51,9 @@
 
 ---
 
-## 二、三种安装方式（推荐方式 A）
+## 二、开发者源码安装（普通用户优先使用上方离线安装包）
 
-### 方式 A：GitHub 一行命令全自动安装（最省事 · 自动配好工作台 + Codex + 每日定时）
+### 方式 A：开发者源码引导（需要 Python/PyPI 网络，另含每日定时配置）
 
 #### Windows（PowerShell）
 右键开始菜单打开 **Windows PowerShell**，粘贴并回车：
@@ -95,10 +119,10 @@ curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/
 
 ---
 
-### 第 3 步：微博手机扫码 & Pixiv 一次登录（永久保持免再登）
-- **微博**：点击「手机扫码登录」，工作台会在后台独立隔离的 Chrome 中拉取官方二维码并展示在页面内。用**手机微博 App 扫一扫确认一次**后，会话自动落盘持久化，后续每日定时搜图与主动检索都无需再扫。
-- **Pixiv**：点击「登录并记住」，会弹出独立专用 Chrome 窗口直达 Pixiv 官方登录页（支持手机 Passkey 通行密钥、邮箱验证码或账号密码），登录成功一次后同样持久保留，主搜图与画师日更自动复用。
-- **小红书**：若需要使用小红书搜图，需在本机运行 `xiaohongshu-mcp`（默认 `127.0.0.1:18060`），状态条会实时显示在线或未启动。
+### 第 3 步：微博手机扫码 & Pixiv 专用浏览器登录（会话可能过期）
+- **微博**：点击「手机扫码登录」，工作台会在后台独立隔离的 Chrome 中拉取官方二维码并展示在页面内。用**手机微博 App 扫一扫确认一次**后，会话自动落盘持久化，后续任务复用已保存的会话；会话过期或平台验证时需重新登录。
+- **Pixiv**：点击「登录并记住」，会弹出独立专用 Chrome 窗口直达 Pixiv 官方登录页（支持手机 Passkey 通行密钥、邮箱验证码或账号密码），登录成功后保存会话；会话过期或平台验证时需重新登录，主搜图与画师日更自动复用。
+- **小红书**：若需要使用小红书搜图，可使用工作台服务管理接口或 Codex 的 `manage_xhs_service` 安装、启动本机 `xiaohongshu-mcp`（默认 `127.0.0.1:18060`），状态条会实时显示在线或未启动。
 
 ![微博手机扫码持久化登录面板](images/03-weibo-qr.png)
 
@@ -149,3 +173,14 @@ curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/
 | 定时到点没有新图进入 Eagle | ① 确认电脑当时处于开机唤醒且登录状态；② 展开「画师日更」检查是否有待补导队列（Eagle 未打开时会先暂存）；③ 查看日志：macOS 在 `~/Library/Logs/VisualReferenceHub/`，Windows 在 `%LOCALAPPDATA%\VisualReferenceHub\logs\`。 |
 | Codex 里看不到 `visual-reference-hub` 工具 | 确认工作台 8766 服务正在运行（打开 `http://127.0.0.1:8766/api/status` 能返回 JSON），执行 `codex mcp list` 检查注册项，并**重新开启一个新的 Codex 对话**。 |
 | 花瓣搜索提示浏览器桥未连接 | 请运行「启动花瓣专用浏览器」（监听 `9335` 端口）并在专用窗口内登录花瓣，采集期间保持该浏览器进程运行（可最小化）。 |
+
+## 一键自动引导平台登录与环境体检
+
+将工作台能力接口中的 `codex_auto_login_prompt` 交给已接入 MCP 的 Codex，或直接说：“请检查参考图工作台环境并引导我登录 Pixiv、微博和小红书，最后检查下载链路。”
+
+1. `get_setup_verify()` 检查安装、MCP、Eagle 和定时状态；`get_platform_status(refresh=true)` 读取真实平台状态。
+2. 需要小红书时调用 `get_xhs_service_status()`；未安装时 `manage_xhs_service(action="install")`，间隔轮询状态到 `ready`，再 `manage_xhs_service(action="start")`。`failed` 时报告错误并停止重试；下载进度可查看工作台的字节数和阶段。首次启动浏览器下载约 181 MB，可能耗时。
+3. 对需要登录的 Pixiv/微博调用 `start_platform_login(platform="pixiv" / "weibo")`；本人在专用浏览器或工作台二维码上操作，Codex 每隔几秒用 `poll_platform_login` 查询。二维码过期可显式 `start_platform_login(platform="weibo", refresh=true)`；等待约两分钟仍未完成时报告待本人操作，稍后继续。
+4. 小红书扫码仍由本人在本机服务支持的登录界面完成；这里的服务管理工具不代替登录操作，也不声称已经扫码。最后调用 `run_download_preflight(platforms=[...])` 检查实际所选平台，分别报告在线、登录、下载预检状态与未完成项。
+
+该流程不创建搜图任务，不写 Eagle，不读取或输出 Cookie/令牌。会话已保存不等于实时平台验证成功；会话过期或平台验证时需重新登录。没有注册成功的 MCP 时先完成工作台「MCP 接入」再调用工具。

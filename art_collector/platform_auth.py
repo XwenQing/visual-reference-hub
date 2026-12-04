@@ -75,8 +75,8 @@ PLATFORMS = ('pixiv', 'weibo')
 LOGIN_URLS = {'pixiv': 'https://accounts.pixiv.net/login',
               'weibo': 'https://passport.weibo.com/sso/signin?entry=miniblog&source=miniblog'}
 DETAILS = {
-    'weibo': '请用手机微博 App 扫一扫上方二维码，一次确认即可长期保持登录',
-    'pixiv': '已在专用持久化浏览器窗口打开 Pixiv 登录页（支持手机 Passkey 通行密钥或账号一次登录），登录成功后自动长期保存会话',
+    'weibo': '请用手机微博 App 扫一扫上方二维码；已保存，会话过期或平台验证时需重新登录',
+    'pixiv': '已在专用浏览器窗口打开 Pixiv 登录页；已保存，会话过期或平台验证时需重新登录',
 }
 _lock = threading.RLock()
 _active = {}
@@ -238,7 +238,7 @@ def _status(config, platform):
     return {'online': logged, 'connected': logged, 'login_verified': logged, 'logged_in': logged,
             'state': legacy_state, 'unified_state': unified_state, 'checked_at': now(),
             'user_label': str(meta.get('user_label') or '')[:120] if logged else '',
-            'detail': '已保存登录会话' if logged else DETAILS[platform] if legacy_state.startswith('waiting_') else '请登录或导入有效的 Cookies 文件',
+            'detail': '已保存，会话过期或平台验证时需重新登录' if logged else DETAILS[platform] if legacy_state.startswith('waiting_') else '请登录或导入有效的 Cookies 文件',
             'updated_at': str(meta.get('updated_at') or '')}
 
 
@@ -308,7 +308,34 @@ def _xiaohongshu_status(client=None):
     return status('timeout_unknown', True, False, '小红书状态响应格式无法识别')
 
 
-PLATFORM_KEYS = ('artstation', 'pinterest', 'x_twitter', 'pixiv', 'weibo', 'xiaohongshu')
+# Public capability metadata only; authentication state remains in the status probe.
+REPO_URL = 'https://github.com/XwenQing/visual-reference-hub'
+PLATFORM_CAPABILITIES = {}
+for _key, _label, _mode, _note, _summary in (
+    ('artstation', 'ArtStation', 'anonymous', '匿名公开源，无需登录；实际可用性受网络与站点限流影响', '无需登录，支持公开作品检索'),
+    ('pinterest', 'Pinterest', 'anonymous', '匿名公开源，无需登录；受代理网络与站点风控影响', '无需登录，支持灵感图检索'),
+    ('x_twitter', 'X / Twitter', 'anonymous', '公开接口受上游限流影响，必要时跳过', '公开作品检索（受限流约束）'),
+    ('pixiv', 'Pixiv', 'dedicated_chrome', '已保存，会话过期或平台验证时需重新登录', '专用浏览器登录或导入 Cookies'),
+    ('weibo', '微博', 'qr_login', '已保存，会话过期或平台验证时需重新登录', '手机微博扫码登录'),
+    ('xiaohongshu', '小红书', 'local_service', '依赖本机小红书服务(18060)；会话过期或验证时需重新扫码', '本机小红书采集服务（支持工作台内安装、启停与进度查看）'),
+):
+    PLATFORM_CAPABILITIES[_key] = dict(platform=_key, label=_label, access_mode=_mode,
+        requires_login=_mode != 'anonymous', requires_local_service=_mode == 'local_service',
+        default_selected=True, honest_session_note=_note, summary=_summary)
+PLATFORM_KEYS = tuple(PLATFORM_CAPABILITIES)
+CODEX_AUTO_LOGIN_PROMPT = (
+    '请为本机参考图工作台引导登录并体检：先调用 get_setup_verify，再调用 get_platform_status(refresh=true)；'
+    '需要小红书时先 get_xhs_service_status，未安装则 manage_xhs_service(install)，轮询安装进度，'
+    '就绪后 manage_xhs_service(start)，再次查询服务状态；扫码或平台验证由我本人完成。'
+    '对未登录的 Pixiv/微博调用 start_platform_login，然后间隔轮询 poll_platform_login；'
+    '不要读取或输出 Cookies、令牌。最后调用 run_download_preflight，逐项报告实际状态和未完成项，'
+    '说明会话可能过期，不创建采集任务。'
+)
+FAST_INSTALL_COMMANDS = {
+    'windows_bootstrap': 'irm https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/bootstrap.ps1 | iex',
+    'macos_bootstrap': 'curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/bootstrap.sh | bash',
+}
+
 
 
 def _build_platform_status_snapshot(config, refresh=False):
@@ -323,16 +350,14 @@ def _build_platform_status_snapshot(config, refresh=False):
         if p == 'xiaohongshu':
             state, logged, online = xhs_unified, cached.get('logged_in'), cached.get('online')
             detail = cached.get('detail', '')
-            mode = 'local_service'
         elif p in PLATFORMS:
             legacy = _status(config, p)
             state, logged, online = legacy['unified_state'], legacy['logged_in'], None
             detail = legacy['detail']
-            mode = 'dedicated_chrome' if p == 'pixiv' else 'qr_login'
         else:
-            state, logged, online, detail, mode = 'online', None, None, '该平台无需登录，采集时确认来源可用', 'anonymous'
-        rows[p] = {'platform': p, 'label': {'artstation':'ArtStation','pinterest':'Pinterest','x_twitter':'X / Twitter','pixiv':'Pixiv','weibo':'微博','xiaohongshu':'小红书'}[p],
-                   'access_mode': mode, 'state': state, 'logged_in': logged, 'service_online': online,
+            state, logged, online, detail = 'online', None, None, PLATFORM_CAPABILITIES[p]['honest_session_note']
+        rows[p] = {'platform': p, 'label': PLATFORM_CAPABILITIES[p]['label'],
+                   'access_mode': PLATFORM_CAPABILITIES[p]['access_mode'], 'state': state, 'logged_in': logged, 'service_online': online,
                    'detail': detail, 'next_action': None, 'checked_at': checked,
                    'latency_ms': cached.get('latency_ms') if p == 'xiaohongshu' else None,
                    'source': cached.get('source', 'live') if p == 'xiaohongshu' else 'live', 'stale': False}
@@ -372,8 +397,7 @@ def platform_status_snapshot(config, refresh=False):
         if cached:
             return {**cached[1], 'platforms': {p: {**row, 'source': 'cache', 'stale': True} for p, row in cached[1]['platforms'].items()}}
     checked = now()
-    labels = {'artstation':'ArtStation','pinterest':'Pinterest','x_twitter':'X / Twitter','pixiv':'Pixiv','weibo':'微博','xiaohongshu':'小红书'}
-    return {'checked_at': checked, 'platforms': {p: {'platform': p, 'label': labels[p], 'access_mode': 'local_service' if p == 'xiaohongshu' else 'anonymous',
+    return {'checked_at': checked, 'platforms': {p: {'platform': p, 'label': PLATFORM_CAPABILITIES[p]['label'], 'access_mode': PLATFORM_CAPABILITIES[p]['access_mode'],
             'state': 'checking', 'logged_in': None, 'service_online': None, 'detail': '正在检查平台状态',
             'next_action': None, 'checked_at': checked, 'latency_ms': None, 'source': 'live', 'stale': False} for p in PLATFORM_KEYS}}
 

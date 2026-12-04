@@ -716,3 +716,107 @@ def test_auto_run_endpoint_returns_safe_previews_and_folder_deltas(client, monke
     assert payload['totals']['imported'] == 1
     assert payload['imported_items'][0]['preview_url'] == '/api/art-collector/files/run_auto_1/cand_artstation_abc12345.png'
     assert 'local_path' not in payload['imported_items'][0]
+
+
+def test_v0200_simplified_3tab_sidebar_settings_hub_xhs_and_0sample_gate():
+    """Verify v0.20.0 UI simplification contracts: 3-tab topbar, collapsible sidebar, 7-tab Settings Hub, transparent GitHub Star link, unified connect modal, XHS service endpoints, 3-step onboarding, and strict 0-sample observatory gate."""
+    import re
+    import shutil
+
+    html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
+    js = (ROOT / 'static/app.js').read_text(encoding='utf-8')
+
+    # 1. Topbar simplified to 3 primary tabs; view-jobs moved into search-subtabs
+    nav_block = html.split('<nav class="topbar-nav"', 1)[1].split('</nav>', 1)[0]
+    assert nav_block.count('<button ') == 3
+    for ident in ('view-daily', 'view-visual', 'view-collections'):
+        assert f'id="{ident}"' in nav_block
+    assert 'id="view-jobs"' not in nav_block
+    subtabs_block = html.split('id="search-subtabs"', 1)[1].split('</div>', 1)[0]
+    assert 'id="view-jobs"' in subtabs_block and 'id="search-subtab-visual"' in subtabs_block
+
+    # 2. Collapsible sidebar + Settings Hub (7 tabs) + transparent GitHub Star link
+    for ident in (
+        'sidebar-toggle', 'workspace-main', 'brief-panel', 'settings-hub-button', 'settings-hub-dialog',
+        'platform-connect-dialog', 'onboarding-step-1', 'onboarding-step-2', 'onboarding-step-3',
+        'hub-xhs-install', 'hub-xhs-start', 'hub-xhs-stop', 'connect-xhs-install', 'about-github-star-link',
+        'hub-evo-empty-gate', 'hub-evo-content', 'daily-evo-actions', 'daily-evo-grid',
+    ):
+        assert f'id="{ident}"' in html, ident
+    for tab in ('platforms', 'schedule', 'ai', 'codex', 'preflight', 'evolution', 'about'):
+        assert f'data-settings-tab="{tab}"' in html
+        assert f'data-settings-pane="{tab}"' in html
+    star_tag = re.search(r'<a[^>]*id="about-github-star-link"[^>]*>.*?</a>', html, re.S)
+    assert star_tag is not None
+    assert 'href="https://github.com/XwenQing/visual-reference-hub"' in star_tag.group(0)
+    assert 'target="_blank"' in star_tag.group(0) and 'rel="noopener noreferrer"' in star_tag.group(0)
+    assert 'GitHub 点 Star' in star_tag.group(0)
+
+    # 3. All 6 platforms checked by default & zero overpromising copy
+    for pid in ('daily-src-artstation', 'daily-src-pinterest', 'daily-src-x', 'daily-src-pixiv', 'daily-src-weibo', 'daily-src-xhs'):
+        assert f'id="{pid}" type="checkbox" checked' in html, pid
+    for forbidden in ('永久记住', '一次登录后续免再扫', '并长期记住'):
+        assert forbidden not in html and forbidden not in js, forbidden
+
+    # 4. Frozen v0.20.0 backend endpoints & F1/F2 alignments wired in app.js
+    for token in (
+        '/api/art-collector/capabilities', '/api/art-collector/xhs/service',
+        'xhs/service/install', 'xhs/service/start', 'xhs/service/stop',
+        'windows_bootstrap', 'macos_bootstrap', "'starting'",
+    ):
+        assert token in js, token
+
+    # 5. Executable Node check: strict 0-sample gate hides evo actions/grid and unlocks only on real imported/reviewed samples
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node is required for frontend behavior checks')
+    daily = js[js.index('  function renderDailyView()'):js.index('  function showCollectionsHome()')]
+    helper = js[js.index('  function node('):js.index('  function safeUrl(')]
+    script = r'''
+const assert = require('node:assert/strict');
+class Element {
+  constructor() { this.children = []; this.hidden = false; this.disabled = false; this.attrs = {}; this.handlers = {}; this.dataset = {}; this.value = ''; this.ownText = ''; this.style = {}; }
+  set textContent(value) { this.ownText = String(value); this.children = []; }
+  get textContent() { return this.ownText + this.children.map(c => c.textContent).join(' '); }
+  append(...items) { this.children.push(...items); }
+  replaceChildren(...items) { this.ownText = ''; this.children = items; }
+  setAttribute(key, value) { this.attrs[key] = value; }
+  addEventListener(key, handler) { this.handlers[key] = handler; }
+}
+const fields = new Map();
+const $ = id => { if (!fields.has(id)) fields.set(id, new Element()); return fields.get(id); };
+const document = {createElement: () => new Element(), activeElement: null, querySelectorAll: () => [], querySelector: () => null};
+const list = value => Array.isArray(value) ? value : [];
+const string = value => value == null ? '' : String(value);
+async function api() { return {}; }
+''' + helper + daily + r'''
+// Zero imported/reviewed samples (even if discovered > 0!) -> actions & grid strictly hidden
+renderEvolutionObservatory({
+  platform_yield: [{platform: 'artstation', label: 'ArtStation', discovered: 14, passed: 0, rejected: 0, imported: 0, pass_rate: 0}],
+  seed_leaderboard: [{seed_id: 's1', platform: 'artstation', candidates_found: 14, weight: 1.0, pass_rate: 0}],
+  drift: {pass_rate: 0, alerts: []},
+  preferences: {total_feedback: 0},
+  recent_events: [],
+});
+assert.equal($('daily-evo-actions').hidden, true);
+assert.equal($('daily-evo-grid').hidden, true);
+assert.equal($('hub-evo-empty-gate').hidden, false);
+assert.equal($('hub-evo-content').hidden, true);
+assert.match($('daily-evo-drift').textContent, /尚无足够样本/);
+
+// Once real imported samples exist -> observatory unlocks
+renderEvolutionObservatory({
+  platform_yield: [{platform: 'artstation', label: 'ArtStation', discovered: 10, passed: 4, rejected: 2, imported: 3, pass_rate: 0.4}],
+  seed_leaderboard: [{seed_id: 's1', platform: 'artstation', term: 'ruins', candidates_found: 10, weight: 1.2, pass_rate: 0.4}],
+  drift: {pass_rate: 0.4, alerts: []},
+  preferences: {total_feedback: 0},
+  recent_events: [],
+});
+assert.equal($('daily-evo-actions').hidden, false);
+assert.equal($('daily-evo-grid').hidden, false);
+assert.equal($('hub-evo-empty-gate').hidden, true);
+assert.equal($('hub-evo-content').hidden, false);
+assert.match($('hub-evo-summary').textContent, /入库 3 张/);
+'''
+    result = subprocess.run([node], input=script, capture_output=True, text=True, encoding='utf-8')
+    assert result.returncode == 0, result.stderr

@@ -489,15 +489,22 @@
     const home = state.view === 'collections';
     const visualView = state.view === 'visual';
     const dailyView = state.view === 'daily';
+    const searchGroup = visualView || jobView;
     $('daily-panel').hidden = !dailyView;
     $('view-daily').classList.toggle('active', dailyView);
     $('view-daily').setAttribute('aria-pressed', dailyView ? 'true' : 'false');
     $('view-collections').classList.toggle('active', !jobView && !visualView && !dailyView);
     $('view-collections').setAttribute('aria-pressed', !jobView && !visualView && !dailyView ? 'true' : 'false');
     $('view-visual').classList.toggle('active', visualView);
+    $('view-visual').classList.toggle('is-group-active', jobView);
     $('view-visual').setAttribute('aria-pressed', visualView ? 'true' : 'false');
     $('view-jobs').classList.toggle('active', jobView);
     $('view-jobs').setAttribute('aria-pressed', jobView ? 'true' : 'false');
+    if ($('search-subtabs')) $('search-subtabs').hidden = !searchGroup;
+    if ($('search-subtab-visual')) {
+      $('search-subtab-visual').classList?.toggle('active', visualView);
+      $('search-subtab-visual').setAttribute?.('aria-pressed', visualView ? 'true' : 'false');
+    }
     $('job-section').hidden = !jobView;
     $('library-toolbar').hidden = home || visualView || dailyView;
     $('filter-row').hidden = home || visualView || dailyView;
@@ -517,6 +524,7 @@
     $('empty-state').hidden = visualView || dailyView;
     $('collection-notice').hidden = true;
     $('favorites-button').title = jobView ? '筛选本次搜集记录的收藏' : '筛选 Eagle 中的收藏素材';
+    if (typeof syncSidebarLayout === 'function') syncSidebarLayout();
   }
   function renderCollectionView() {
     if (state.view === 'daily') { renderDailyView(); return; }
@@ -655,6 +663,7 @@
       const logoutBtn = $('daily-auth-logout');
       if (logoutBtn) logoutBtn.hidden = !activeInfo.logged_in;
     }
+    if (typeof syncPlatformConnectModalUI === 'function') syncPlatformConnectModalUI();
   }
   async function loadDailyAuth(refresh = false) {
     const res = await api(`/api/art-collector/auth/status${refresh ? '?refresh=1' : ''}`);
@@ -685,20 +694,34 @@
         qrImg.removeAttribute?.('src');
         qrWrap.hidden = true;
       }
+      if (platform === 'weibo' && $('connect-weibo-qr-wrap') && $('connect-weibo-qr-img')) {
+        if (validQr && !logged && !expired) {
+          $('connect-weibo-qr-img').src = qrDataUrl;
+          $('connect-weibo-qr-wrap').hidden = false;
+        } else {
+          $('connect-weibo-qr-img').removeAttribute?.('src');
+          $('connect-weibo-qr-wrap').hidden = true;
+        }
+      }
     }
     if (help) {
+      let msgText = '';
       if (logged) {
-        help.textContent = `✓ ${label} 会话已保存${res.user_label ? `（${res.user_label}）` : ''}；会话过期或平台验证时需重新登录。`;
+        msgText = `✓ ${label} 会话已保存${res.user_label ? `（${res.user_label}）` : ''}；会话过期或平台验证时需重新登录。`;
       } else if (expired && dailyAuthState.autoRefreshCount < 2) {
-        help.textContent = '二维码已过期，正在自动获取新二维码…';
+        msgText = '二维码已过期，正在自动获取新二维码…';
       } else if (res?.detail) {
-        help.textContent = string(res.detail);
+        msgText = string(res.detail);
       } else {
-        help.textContent = platform === 'weibo'
+        msgText = platform === 'weibo'
           ? '请用手机微博 App 扫描下方二维码登录；确认后本机保存会话，过期或验证时需重新扫码。'
           : '已在专用浏览器打开 Pixiv 登录页，登录完成后本机保存会话；会话过期或验证受限时需重新登录。';
       }
+      help.textContent = msgText;
+      const modalHelp = $(`connect-${platform}-help`);
+      if (modalHelp) modalHelp.textContent = msgText;
     }
+    if (typeof syncPlatformConnectModalUI === 'function') syncPlatformConnectModalUI();
     if (logged) {
       dailyAuthState.autoRefreshCount = 0;
       stopDailyAuthPoll();
@@ -713,33 +736,36 @@
   }
   function scheduleDailyAuthPoll(platform) {
     stopDailyAuthPoll();
-    if (!dailyAuthState.platform || $('daily-auth-box')?.hidden) return;
+    const modalOpen = Boolean($('platform-connect-dialog')?.open);
+    if (!dailyAuthState.platform || ($('daily-auth-box')?.hidden && !modalOpen)) return;
     dailyAuthState.pollTimer = setTimeout(async () => {
-      if (dailyAuthState.platform !== platform || $('daily-auth-box')?.hidden) return;
+      if (dailyAuthState.platform !== platform || ($('daily-auth-box')?.hidden && !$('platform-connect-dialog')?.open)) return;
       try {
         const res = await api(`/api/art-collector/auth/${encodeURIComponent(platform)}/status`);
         dailyAuthState.data[platform] = res;
         renderDailyAuthUI();
         applyAuthBoxState(platform, res);
-        if (!res.logged_in && !(platform === 'weibo' && (res.state === 'qr_expired' || res.qr_expired) && dailyAuthState.autoRefreshCount <= 2) && !$('daily-auth-box')?.hidden) {
+        if (!res.logged_in && !(platform === 'weibo' && (res.state === 'qr_expired' || res.qr_expired) && dailyAuthState.autoRefreshCount <= 2) && (!$('daily-auth-box')?.hidden || $('platform-connect-dialog')?.open)) {
           scheduleDailyAuthPoll(platform);
         }
       } catch (_) {
-        if (!$('daily-auth-box')?.hidden) scheduleDailyAuthPoll(platform);
+        if (!$('daily-auth-box')?.hidden || $('platform-connect-dialog')?.open) scheduleDailyAuthPoll(platform);
       }
     }, 1800);
   }
-  async function startDailyAuth(platform, refresh = false, isAutoRefresh = false) {
+  async function startDailyAuth(platform, refresh = false, isAutoRefresh = false, silentBox = false) {
     if (!['pixiv', 'weibo'].includes(platform)) return;
     stopDailyAuthPoll();
     if (!isAutoRefresh) dailyAuthState.autoRefreshCount = 0;
     dailyAuthState.platform = platform;
     dailyAuthState.busy = true;
     const box = $('daily-auth-box');
-    if (box) box.hidden = false;
+    if (box && !silentBox) box.hidden = false;
     const label = platform === 'weibo' ? '微博' : 'Pixiv';
     if ($('daily-auth-title')) $('daily-auth-title').textContent = `${label} · 登录并保存会话（过期或验证时需重新登录）`;
-    if ($('daily-auth-help')) $('daily-auth-help').textContent = isAutoRefresh ? '二维码已过期，正在自动获取新二维码…' : `正在启动${label}专用登录会话…`;
+    const startingMsg = isAutoRefresh ? '二维码已过期，正在自动获取新二维码…' : `正在启动${label}专用登录会话…`;
+    if ($('daily-auth-help')) $('daily-auth-help').textContent = startingMsg;
+    if ($(`connect-${platform}-help`)) $(`connect-${platform}-help`).textContent = startingMsg;
     if ($('daily-auth-qr-wrap')) $('daily-auth-qr-wrap').hidden = true;
     try {
       const res = await dailyPost(`auth/${encodeURIComponent(platform)}/start`, {refresh: Boolean(refresh)});
@@ -748,7 +774,9 @@
       applyAuthBoxState(platform, res);
       if (!res.logged_in) scheduleDailyAuthPoll(platform);
     } catch (error) {
-      if ($('daily-auth-help')) $('daily-auth-help').textContent = `未能启动登录会话：${error.message}。可在下方折叠区导入 Cookies 文件备用。`;
+      const failMsg = `未能启动登录会话：${error.message}。可在下方折叠区导入 Cookies 文件备用。`;
+      if ($('daily-auth-help')) $('daily-auth-help').textContent = failMsg;
+      if ($(`connect-${platform}-help`)) $(`connect-${platform}-help`).textContent = failMsg;
     } finally {
       dailyAuthState.busy = false;
     }
@@ -1086,6 +1114,20 @@
       globalMeta.textContent = parts.join(' · ');
       globalMeta.hidden = false;
     }
+    const hubList = $('hub-platforms-list');
+    if (hubList && sourceMap) {
+      const hubCards = order.filter(k => sourceMap[k]).map(key => {
+        const info = sourceMap[key];
+        const meta = platformStateInfo(info.state);
+        const card = node('div', `daily-platform-card is-${meta.tone}`);
+        const top = node('div', 'daily-platform-card-top');
+        top.append(node('b', '', string(info.label || dailyPlatformLabel(key))), node('span', `daily-state-pill is-${meta.tone}`, meta.label));
+        card.append(top);
+        if (info.detail) card.append(node('small', 'daily-platform-detail', string(info.detail)));
+        return card;
+      });
+      hubList.replaceChildren(...hubCards);
+    }
   }
   async function refreshDailyPlatforms() {
     const res = await api('/api/art-collector/platforms/status?refresh=1');
@@ -1135,6 +1177,18 @@
       return pill;
     });
     hostsEl.replaceChildren(...hostRows);
+    if ($('hub-preflight-summary')) $('hub-preflight-summary').textContent = summaryEl.textContent;
+    if ($('hub-preflight-hosts')) {
+      $('hub-preflight-hosts').replaceChildren(...list(data.hosts).map(row => {
+        const ok = !row.error_code;
+        const pill = node('div', `daily-preflight-host ${ok ? 'is-ok' : 'is-warn'}`);
+        pill.append(
+          node('b', '', `${dailyPlatformLabel(row.platform)} (${string(row.host)})`),
+          node('span', '', verdictLabels[string(row.verdict)] || string(row.verdict || '未知'))
+        );
+        return pill;
+      }));
+    }
   }
   async function runDailyPreflight() {
     const platforms = selectedDailyPlatforms();
@@ -1243,6 +1297,10 @@
     }
     summaryEl.textContent = health.checked_at ? `系统定时健康核验时间：${formatDailyClock(health.checked_at)}` : '已完成系统定时核验';
     detailsEl.replaceChildren(...rows);
+    if ($('hub-schedule-summary')) $('hub-schedule-summary').textContent = $('daily-schedule-meta')?.textContent || summaryEl.textContent;
+    if ($('hub-schedule-details')) {
+      $('hub-schedule-details').replaceChildren(...rows.map(r => node('span', 'daily-meta-pill', r.textContent)));
+    }
   }
   async function loadScheduleHealth(refresh = true) {
     const res = await api(`/api/art-collector/schedule/health?refresh=${refresh ? '1' : '0'}`);
@@ -1360,22 +1418,38 @@
     const seedRows = list(obs.seed_leaderboard);
     const prefsObj = obs.preferences || {};
     const eventRows = list(obs.recent_events);
-    const totalSamples = platformRows.reduce((s, r) => s + (Number(r.discovered) || 0) + (Number(r.imported) || 0) + (Number(r.passed) || 0), 0)
-      + seedRows.reduce((s, r) => s + (Number(r.candidates_found) || 0), 0)
-      + (Number(prefsObj.total_feedback) || 0)
-      + eventRows.length;
-    if (totalSamples === 0) {
+    const totalImported = platformRows.reduce((s, r) => s + (Number(r.imported) || 0), 0);
+    const totalReviewed = platformRows.reduce((s, r) => s + (Number(r.passed) || 0) + (Number(r.rejected) || 0), 0);
+    const hasRealSamples = totalImported > 0 || totalReviewed > 0;
+    const actionsEl = $('daily-evo-actions');
+    const gridEl = $('daily-evo-grid');
+    if (!hasRealSamples) {
+      if (actionsEl) actionsEl.hidden = true;
+      if (gridEl) gridEl.hidden = true;
       if (driftEl) {
         driftEl.hidden = false;
         driftEl.classList?.toggle('has-alerts', false);
-        driftEl.replaceChildren(node('span', '', '尚无足够样本：完成首轮有效入库后再展示通过率与自进化指标。'));
+        driftEl.replaceChildren(node('span', '', '尚无足够样本：完成首轮有效入库后再解锁平台产出遥测与种子权重调控。'));
       }
-      if (platformsEl) platformsEl.replaceChildren(node('p', 'evo-empty', '尚无足够样本，完成首轮收图后将展示各平台产出。'));
-      if (seedsEl) seedsEl.replaceChildren(node('p', 'evo-empty', '尚无足够样本，首轮有效入库前无需调整种子权重。'));
+      if (platformsEl) platformsEl.replaceChildren();
+      if (seedsEl) seedsEl.replaceChildren();
       if (seedsToggle) seedsToggle.hidden = true;
       if (prefsEl) prefsEl.hidden = true;
       if (eventsEl) eventsEl.hidden = true;
+      if ($('hub-evo-empty-gate')) $('hub-evo-empty-gate').hidden = false;
+      if ($('hub-evo-content')) $('hub-evo-content').hidden = true;
       return;
+    }
+    if (actionsEl) actionsEl.hidden = false;
+    if (gridEl) gridEl.hidden = false;
+    if ($('hub-evo-empty-gate')) $('hub-evo-empty-gate').hidden = true;
+    if ($('hub-evo-content')) $('hub-evo-content').hidden = false;
+    if ($('hub-evo-summary')) $('hub-evo-summary').textContent = `已累计审核 ${totalReviewed} 张、入库 ${totalImported} 张；可在下方查看各平台产出或运行安全调优。`;
+    if ($('hub-evo-platforms')) {
+      $('hub-evo-platforms').replaceChildren(...platformRows.map(row => {
+        const passPct = Math.round(Math.max(0, Math.min(1, Number(row.pass_rate) || 0)) * 100);
+        return node('div', 'evo-platform-row', `${string(row.label || row.platform)} · 发现 ${Number(row.discovered) || 0} · 通过 ${Number(row.passed) || 0} · 入库 ${Number(row.imported) || 0} · 通过率 ${passPct}%`);
+      }));
     }
     if (driftEl) {
       const drift = obs.drift || {};
@@ -3755,8 +3829,15 @@
     } catch (_) { /* Storage may be disabled. */ }
     renderDailyScheduleDiff();
   });
-  $('daily-auth-pixiv-btn')?.addEventListener('click', () => startDailyAuth('pixiv', false));
-  $('daily-auth-weibo-btn')?.addEventListener('click', () => startDailyAuth('weibo', false));
+  $('daily-auth-pixiv-btn')?.addEventListener('click', () => {
+    if ($('platform-connect-dialog')) openPlatformConnectModal('pixiv', true);
+    else startDailyAuth('pixiv', false);
+  });
+  $('daily-auth-weibo-btn')?.addEventListener('click', () => {
+    if ($('platform-connect-dialog')) openPlatformConnectModal('weibo', true);
+    else startDailyAuth('weibo', false);
+  });
+  $('daily-open-connect-modal')?.addEventListener('click', () => openPlatformConnectModal('pixiv', false));
   $('daily-auth-close')?.addEventListener('click', () => { stopDailyAuthPoll(); dailyAuthState.platform = ''; if ($('daily-auth-box')) $('daily-auth-box').hidden = true; });
   $('daily-auth-reopen')?.addEventListener('click', () => { if (dailyAuthState.platform) startDailyAuth(dailyAuthState.platform, true); });
   $('daily-auth-check')?.addEventListener('click', async () => {
@@ -3772,9 +3853,9 @@
     if (!dailyAuthState.platform) return;
     try {
       await dailyPost(`auth/${encodeURIComponent(dailyAuthState.platform)}/logout`, {});
-      dailyAuthState.data[dailyAuthState.platform] = {logged_in: false, state: 'idle'};
+      dailyAuthState.data[dailyAuthState.platform] = {logged_in: false, state: 'needs_login'};
       renderDailyAuthUI();
-      applyAuthBoxState(dailyAuthState.platform, {logged_in: false, detail: '已清除本平台持久登录会话，需要时可重新扫码。'});
+      applyAuthBoxState(dailyAuthState.platform, {logged_in: false, detail: '已清除本平台保存的会话，需要时可重新登录。'});
     } catch (error) { toast(`退出失败：${error.message}`); }
   });
   $('daily-auth-cookie-save')?.addEventListener('click', async () => {
@@ -3786,15 +3867,16 @@
       dailyAuthState.data[platform] = res;
       renderDailyAuthUI();
       applyAuthBoxState(platform, res);
-      toast('已保存登录态并长期记住');
+      toast('会话已保存；过期或验证受限时需重新登录');
     } catch (error) { toast(`保存失败：${error.message}`); }
   });
   $('search-open-daily-auth')?.addEventListener('click', async () => {
     const weiboChecked = document.querySelector('input[name="sources"][value="weibo"]')?.checked;
     const pixivChecked = document.querySelector('input[name="sources"][value="pixiv"]')?.checked;
-    const targetPlatform = (weiboChecked && !dailyAuthState.data?.weibo?.logged_in) ? 'weibo' : ((pixivChecked && !dailyAuthState.data?.pixiv?.logged_in) ? 'pixiv' : (!dailyAuthState.data?.weibo?.logged_in ? 'weibo' : 'pixiv'));
-    showDaily();
-    startDailyAuth(targetPlatform, false);
+    const xhsChecked = document.querySelector('input[name="sources"][value="xiaohongshu"]')?.checked;
+    const targetPlatform = xhsChecked ? 'xiaohongshu' : ((weiboChecked && !dailyAuthState.data?.weibo?.logged_in) ? 'weibo' : ((pixivChecked && !dailyAuthState.data?.pixiv?.logged_in) ? 'pixiv' : (!dailyAuthState.data?.weibo?.logged_in ? 'weibo' : 'pixiv')));
+    if ($('platform-connect-dialog')) openPlatformConnectModal(targetPlatform, false);
+    else { showDaily(); startDailyAuth(targetPlatform, false); }
   });
   $('visual-select-all-button')?.addEventListener('click', () => {
     const importableShown = visualReviewItems(visualSearchState.reviewFilter).filter(canImportVisualResult);
@@ -3807,6 +3889,44 @@
     renderVisualResults();
   });
 
+  /* ==================== v0.20.0 Collapsible Sidebar, Settings Hub, Unified Connect & 3-Step Onboarding ==================== */
+  const DEFAULT_REPO_URL = 'https://github.com/XwenQing/visual-reference-hub';
+  const DEFAULT_CODEX_AUTOLOGIN_PROMPT = '请使用 visual-reference-hub MCP 工具帮我检查当前参考图工作台环境：\n1. 检查 Eagle 连接与 00-07 分类目录；\n2. 运行下载链路预检（排查代理 Fake-IP 或 DNS 阻断）；\n3. 检查 Pixiv / 微博 / 小红书登录与本机服务状态，并逐步引导我完成缺失的登录或安装；\n4. 完成后运行一次小批量验证采集确认成功入库。';
+  const sidebarState = {collapsed: true, userOverride: false};
+  const capabilitiesState = {loaded: false, data: null};
+  const xhsServiceState = {data: null, pollTimer: null, busy: false};
+  const onboardingState = {goal: 'daily', lastStatus: null, lastVerify: null};
+  const connectModalState = {platform: 'pixiv'};
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const savedGoal = localStorage.getItem('reference-desk-preferred-goal');
+      if (['daily', 'visual', 'collections'].includes(savedGoal)) onboardingState.goal = savedGoal;
+    }
+  } catch (_) {}
+
+  function syncSidebarLayout() {
+    const workspace = $('workspace-main');
+    const panel = $('brief-panel');
+    const toggle = $('sidebar-toggle');
+    if (!workspace || !panel) return;
+    if (!sidebarState.userOverride) {
+      sidebarState.collapsed = !(state.view === 'visual' || state.view === 'job');
+    }
+    workspace.classList?.toggle('sidebar-collapsed', sidebarState.collapsed);
+    panel.hidden = sidebarState.collapsed;
+    if (toggle) {
+      toggle.setAttribute?.('aria-expanded', sidebarState.collapsed ? 'false' : 'true');
+      toggle.textContent = sidebarState.collapsed ? '☰ 搜索栏' : '✕ 收起搜索栏';
+    }
+  }
+  $('sidebar-toggle')?.addEventListener('click', () => {
+    sidebarState.userOverride = true;
+    sidebarState.collapsed = !sidebarState.collapsed;
+    syncSidebarLayout();
+  });
+  $('search-subtab-visual')?.addEventListener('click', showVisualSearch);
+
   async function copyCommandText(text, label) {
     const clean = string(text).trim();
     if (!clean) return;
@@ -3814,14 +3934,413 @@
       await navigator.clipboard.writeText(clean);
       toast(`已复制${label}`);
     } catch (_) {
-      toast('请手动选中上方命令复制');
+      toast('请手动选中上方内容复制');
     }
   }
+  function copyCodexAutoLoginPrompt() {
+    const prompt = string(capabilitiesState.data?.codex_auto_login_prompt).trim() || DEFAULT_CODEX_AUTOLOGIN_PROMPT;
+    copyCommandText(prompt, ' Codex 自动引导提示词');
+  }
+  async function loadCapabilities() {
+    try {
+      const data = await api('/api/art-collector/capabilities');
+      capabilitiesState.loaded = true;
+      capabilitiesState.data = data || {};
+      if ($('hub-about-version') && data?.version) $('hub-about-version').textContent = `v${string(data.version)}`;
+      const repoUrl = safeUrl(data?.repo_url) || DEFAULT_REPO_URL;
+      if ($('about-github-star-link')) $('about-github-star-link').href = repoUrl;
+      const fastCmds = data?.fast_install_commands || {};
+      const winFast = fastCmds.windows_bootstrap || fastCmds.windows_ps1;
+      const macFast = fastCmds.macos_bootstrap || fastCmds.macos_sh;
+      if (winFast) {
+        if ($('hub-win-fast-cmd')) $('hub-win-fast-cmd').textContent = string(winFast);
+        if ($('onboarding-win-cmd')) $('onboarding-win-cmd').textContent = string(winFast);
+      }
+      if (macFast) {
+        if ($('hub-mac-fast-cmd')) $('hub-mac-fast-cmd').textContent = string(macFast);
+        if ($('onboarding-mac-cmd')) $('onboarding-mac-cmd').textContent = string(macFast);
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+  function formatMegabytes(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  const XHS_ACTIVE_POLL_STATES = new Set(['queued', 'downloading', 'extracting', 'installing', 'starting', 'running']);
+  function stopXhsServicePoll() {
+    clearTimeout(xhsServiceState.pollTimer);
+    xhsServiceState.pollTimer = null;
+  }
+  function renderXhsServiceUI(svc) {
+    xhsServiceState.data = svc || null;
+    const installState = string(svc?.install_state || 'idle');
+    const installing = XHS_ACTIVE_POLL_STATES.has(installState);
+    const starting = installState === 'starting';
+    const pct = Math.max(0, Math.min(100, Math.round(Number(svc?.progress_pct) || 0)));
+    const installed = Boolean(svc?.installed);
+    const running = Boolean(svc?.running);
+    const online = Boolean(svc?.online);
+    const loggedIn = Boolean(svc?.logged_in);
+    let badgeText = '未安装';
+    if (starting) badgeText = pct > 0 ? `启动中 ${pct}%` : '启动中…';
+    else if (installing) badgeText = `安装中 ${pct}%`;
+    else if (loggedIn) badgeText = '已连接 · 已登录';
+    else if (online || running) badgeText = '运行中 · 待登录';
+    else if (installed) badgeText = '已安装 · 未启动';
+    else if (svc?.error) badgeText = '异常';
+    const detailText = string(svc?.stage_detail || svc?.error)
+      || (loggedIn ? '小红书本机采集服务在线且已登录。' : (online ? '服务已启动，请扫码完成小红书登录。' : (installed ? '服务已安装，点击「启动服务」即可运行。' : '尚未安装小红书本机采集服务，可点击一键安装。')));
+    const bytesLabel = (svc?.bytes_total > 0)
+      ? `${formatMegabytes(svc.bytes_downloaded)} / ${formatMegabytes(svc.bytes_total)}`
+      : (svc?.bytes_downloaded > 0 ? formatMegabytes(svc.bytes_downloaded) : '');
+    const progressText = [installing && pct > 0 ? `${pct}%` : '', bytesLabel, string(svc?.stage_detail || '')].filter(Boolean).join(' · ');
+    const showProgress = installing || (pct > 0 && pct < 100);
+    const techParts = [];
+    if (svc?.binary_path) techParts.push(`程序路径：${string(svc.binary_path)}`);
+    if (typeof svc?.autostart_enabled === 'boolean') techParts.push(`自启：${svc.autostart_enabled ? '已启用' : '未启用'}`);
+    if (svc?.checked_at) techParts.push(`检测于 ${formatDailyClock(svc.checked_at)}`);
+    if (svc?.error) techParts.push(`错误：${string(svc.error)}`);
+
+    [
+      {badge: 'hub-xhs-badge', detail: 'hub-xhs-detail', wrap: 'hub-xhs-progress-wrap', bar: 'hub-xhs-progress-bar', text: 'hub-xhs-progress-text', install: 'hub-xhs-install', start: 'hub-xhs-start', stop: 'hub-xhs-stop'},
+      {badge: 'connect-xhs-state', detail: 'connect-xhs-help', wrap: 'connect-xhs-progress-wrap', bar: 'connect-xhs-progress-bar', text: 'connect-xhs-progress-text', install: 'connect-xhs-install', start: 'connect-xhs-start', stop: 'connect-xhs-stop'},
+    ].forEach(ids => {
+      if ($(ids.badge)) $(ids.badge).textContent = badgeText;
+      if ($(ids.detail)) $(ids.detail).textContent = detailText;
+      if ($(ids.wrap)) $(ids.wrap).hidden = !showProgress;
+      if ($(ids.bar) && $(ids.bar).style) $(ids.bar).style.width = `${pct}%`;
+      if ($(ids.text)) $(ids.text).textContent = progressText;
+      if ($(ids.install)) {
+        $(ids.install).disabled = installing || xhsServiceState.busy;
+        $(ids.install).textContent = starting ? '启动中…' : (installing ? `安装中 (${pct}%)` : (installed ? '重新安装 / 修复' : '一键安装服务'));
+      }
+      if ($(ids.start)) $(ids.start).disabled = !installed || running || installing || xhsServiceState.busy;
+      if ($(ids.stop)) $(ids.stop).disabled = !running || (installing && !starting) || xhsServiceState.busy;
+    });
+    if ($('connect-xhs-tech')) $('connect-xhs-tech').textContent = techParts.join(' · ') || '暂无更多技术详情';
+  }
+  function scheduleXhsServicePoll() {
+    stopXhsServicePoll();
+    const modalVisible = Boolean($('settings-hub-dialog')?.open || $('platform-connect-dialog')?.open);
+    if (!modalVisible) return;
+    xhsServiceState.pollTimer = setTimeout(async () => {
+      try {
+        const res = await api('/api/art-collector/xhs/service');
+        renderXhsServiceUI(res);
+        if (XHS_ACTIVE_POLL_STATES.has(string(res?.install_state))) {
+          scheduleXhsServicePoll();
+        } else {
+          refreshDailyPlatforms().catch(() => {});
+        }
+      } catch (_) {
+        stopXhsServicePoll();
+      }
+    }, 1200);
+  }
+  async function loadXhsService() {
+    try {
+      const res = await api('/api/art-collector/xhs/service');
+      renderXhsServiceUI(res);
+      if (XHS_ACTIVE_POLL_STATES.has(string(res?.install_state))) {
+        scheduleXhsServicePoll();
+      }
+      return res;
+    } catch (_) {
+      renderXhsServiceUI({installed: false, running: false, online: false, logged_in: false, install_state: 'idle', stage_detail: '本机服务接口暂未就绪，可刷新或使用 Codex 引导。'});
+      return null;
+    }
+  }
+  async function installXhsService() {
+    if (xhsServiceState.busy) return;
+    xhsServiceState.busy = true;
+    renderXhsServiceUI({...(xhsServiceState.data || {}), install_state: 'downloading', progress_pct: 5, stage_detail: '正在准备下载小红书采集服务…'});
+    try {
+      const res = await dailyPost('xhs/service/install', {});
+      renderXhsServiceUI(res);
+      scheduleXhsServicePoll();
+      toast('已开始下载并安装小红书本机服务');
+    } catch (error) {
+      toast(`安装未能启动：${error.message}`);
+      await loadXhsService();
+    } finally {
+      xhsServiceState.busy = false;
+    }
+  }
+  async function startXhsService() {
+    if (xhsServiceState.busy) return;
+    xhsServiceState.busy = true;
+    try {
+      const res = await dailyPost('xhs/service/start', {});
+      renderXhsServiceUI(res);
+      if (XHS_ACTIVE_POLL_STATES.has(string(res?.install_state))) {
+        scheduleXhsServicePoll();
+        toast('小红书本机服务正在启动（首次启动需准备浏览器组件）');
+      } else {
+        await refreshDailyPlatforms().catch(() => {});
+        toast('小红书本机服务已启动');
+      }
+    } catch (error) {
+      toast(`启动失败：${error.message}`);
+    } finally {
+      xhsServiceState.busy = false;
+      renderXhsServiceUI(xhsServiceState.data);
+    }
+  }
+  async function stopXhsService() {
+    if (xhsServiceState.busy) return;
+    xhsServiceState.busy = true;
+    try {
+      const res = await dailyPost('xhs/service/stop', {});
+      renderXhsServiceUI(res);
+      await refreshDailyPlatforms().catch(() => {});
+      toast('小红书本机服务已停止');
+    } catch (error) {
+      toast(`停止失败：${error.message}`);
+    } finally {
+      xhsServiceState.busy = false;
+      renderXhsServiceUI(xhsServiceState.data);
+    }
+  }
+
+  function syncPlatformConnectModalUI() {
+    const data = dailyAuthState.data || {};
+    const unified = data.platforms || {};
+    ['pixiv', 'weibo'].forEach(platform => {
+      const info = unified[platform] || data[platform] || {};
+      const stateKey = string(info.state || (info.logged_in ? 'logged_in' : 'needs_login'));
+      const meta = platformStateInfo(stateKey);
+      const logged = stateKey === 'logged_in' || Boolean(info.logged_in || data[platform]?.logged_in);
+      if ($(`connect-${platform}-state`)) $(`connect-${platform}-state`).textContent = logged ? '已保存会话' : meta.label;
+      if ($(`connect-${platform}-logout`)) $(`connect-${platform}-logout`).hidden = !logged;
+    });
+  }
+  function switchPlatformConnectTab(platform) {
+    const target = ['pixiv', 'weibo', 'xiaohongshu'].includes(platform) ? platform : 'pixiv';
+    connectModalState.platform = target;
+    document.querySelectorAll('[data-connect-platform]').forEach(btn => {
+      const active = btn.dataset.connectPlatform === target;
+      btn.classList?.toggle('active', active);
+      btn.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-connect-pane]').forEach(pane => {
+      pane.hidden = pane.dataset.connectPane !== target;
+    });
+    if (target === 'xiaohongshu') loadXhsService();
+    else syncPlatformConnectModalUI();
+  }
+  function openPlatformConnectModal(platform = 'pixiv', autoStart = false) {
+    const dialog = $('platform-connect-dialog');
+    if (!dialog) return;
+    switchPlatformConnectTab(platform);
+    if (!dialog.open) dialog.showModal();
+    loadDailyAuth().catch(() => {});
+    if (autoStart && ['pixiv', 'weibo'].includes(platform)) startDailyAuth(platform, false, false, true);
+  }
+  document.querySelectorAll('[data-connect-platform]').forEach(btn => btn.addEventListener('click', () => switchPlatformConnectTab(btn.dataset.connectPlatform)));
+  $('close-platform-connect')?.addEventListener('click', () => { stopDailyAuthPoll(); stopXhsServicePoll(); $('platform-connect-dialog')?.close(); });
+  $('connect-done')?.addEventListener('click', () => { stopDailyAuthPoll(); stopXhsServicePoll(); $('platform-connect-dialog')?.close(); });
+  $('platform-connect-dialog')?.addEventListener('click', event => { if (event.target === $('platform-connect-dialog')) { stopDailyAuthPoll(); stopXhsServicePoll(); $('platform-connect-dialog').close(); } });
+  $('connect-pixiv-start')?.addEventListener('click', () => startDailyAuth('pixiv', true, false, true));
+  $('connect-weibo-start')?.addEventListener('click', () => startDailyAuth('weibo', true, false, true));
+  ['pixiv', 'weibo'].forEach(platform => {
+    $(`connect-${platform}-check`)?.addEventListener('click', async () => {
+      try {
+        const res = await api(`/api/art-collector/auth/${encodeURIComponent(platform)}/status`);
+        dailyAuthState.data[platform] = res;
+        renderDailyAuthUI();
+        applyAuthBoxState(platform, res);
+      } catch (error) { toast(`检测未完成：${error.message}`); }
+    });
+    $(`connect-${platform}-logout`)?.addEventListener('click', async () => {
+      try {
+        await dailyPost(`auth/${encodeURIComponent(platform)}/logout`, {});
+        dailyAuthState.data[platform] = {logged_in: false, state: 'needs_login'};
+        renderDailyAuthUI();
+        applyAuthBoxState(platform, {logged_in: false, detail: '已清除本平台保存的会话，需要时可重新登录。'});
+      } catch (error) { toast(`退出失败：${error.message}`); }
+    });
+    $(`connect-${platform}-cookie-save`)?.addEventListener('click', async () => {
+      const path = string($(`connect-${platform}-cookie-path`)?.value).trim();
+      if (!path) { toast('请先输入 Cookies 文件路径'); return; }
+      try {
+        const res = await dailyPost(`auth/${encodeURIComponent(platform)}/cookies`, {cookie_path: path});
+        dailyAuthState.data[platform] = res;
+        renderDailyAuthUI();
+        applyAuthBoxState(platform, res);
+        toast('会话已保存；过期或验证受限时需重新登录');
+      } catch (error) { toast(`保存失败：${error.message}`); }
+    });
+  });
+  $('connect-xhs-install')?.addEventListener('click', installXhsService);
+  $('connect-xhs-start')?.addEventListener('click', startXhsService);
+  $('connect-xhs-stop')?.addEventListener('click', stopXhsService);
+  $('connect-xhs-refresh')?.addEventListener('click', () => { loadXhsService(); refreshDailyPlatforms().catch(() => {}); });
+  $('connect-copy-codex-autologin')?.addEventListener('click', copyCodexAutoLoginPrompt);
+
+  function syncSettingsHubAiFields() {
+    if ($('hub-ai-status-text')) {
+      $('hub-ai-status-text').textContent = `模型 API：${state.aiApiAvailable ? `已配置（${state.aiApiModel || '可用'}）` : '未配置'} · 本机 Codex：${state.aiAvailable ? '已连接' : '未连接'}`;
+    }
+    if ($('hub-api-base-url') && $('api-base-url')) $('hub-api-base-url').value = $('api-base-url').value;
+    if ($('hub-api-model')) $('hub-api-model').value = selectedApiModel();
+    if ($('hub-api-format') && $('api-format')) $('hub-api-format').value = $('api-format').value;
+  }
+  function switchSettingsHubTab(tabName) {
+    const valid = ['platforms', 'schedule', 'ai', 'codex', 'preflight', 'evolution', 'about'];
+    const target = valid.includes(tabName) ? tabName : 'platforms';
+    document.querySelectorAll('[data-settings-tab]').forEach(btn => {
+      const active = btn.dataset.settingsTab === target;
+      btn.classList?.toggle('active', active);
+      btn.setAttribute?.('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-settings-pane]').forEach(pane => {
+      pane.hidden = pane.dataset.settingsPane !== target;
+    });
+    if (target === 'platforms') { loadDailyAuth().catch(() => {}); loadXhsService(); }
+    else if (target === 'schedule') { renderDailyScheduleHealth(dailyUiState.scheduleHealth || dailyUiState.savedSchedule?.os_health || null); }
+    else if (target === 'ai') { syncSettingsHubAiFields(); }
+    else if (target === 'codex') { loadOnboardingStatus(); loadCapabilities(); }
+    else if (target === 'preflight') { if (dailyUiState.preflight) renderDailyPreflight(dailyUiState.preflight); }
+    else if (target === 'evolution') { renderEvolutionObservatory(state.observatory); }
+    else if (target === 'about') { loadCapabilities(); }
+  }
+  function openSettingsHub(tabName = 'platforms') {
+    const dialog = $('settings-hub-dialog');
+    if (!dialog) return;
+    switchSettingsHubTab(tabName);
+    if (!dialog.open) dialog.showModal();
+  }
+  $('settings-hub-button')?.addEventListener('click', () => openSettingsHub('platforms'));
+  $('ai-badge')?.addEventListener('click', () => openSettingsHub('ai'));
+  $('close-settings-hub')?.addEventListener('click', () => { stopXhsServicePoll(); $('settings-hub-dialog')?.close(); });
+  $('settings-hub-dialog')?.addEventListener('click', event => { if (event.target === $('settings-hub-dialog')) { stopXhsServicePoll(); $('settings-hub-dialog').close(); } });
+  document.querySelectorAll('[data-settings-tab]').forEach(btn => btn.addEventListener('click', () => switchSettingsHubTab(btn.dataset.settingsTab)));
+  $('hub-open-connect-modal')?.addEventListener('click', () => { $('settings-hub-dialog')?.close(); openPlatformConnectModal('pixiv', false); });
+  $('hub-platforms-refresh')?.addEventListener('click', () => refreshDailyPlatforms().then(msg => toast(msg)).catch(err => toast(err.message)));
+  $('hub-xhs-install')?.addEventListener('click', installXhsService);
+  $('hub-xhs-start')?.addEventListener('click', startXhsService);
+  $('hub-xhs-stop')?.addEventListener('click', stopXhsService);
+  $('hub-xhs-refresh')?.addEventListener('click', () => { loadXhsService(); refreshDailyPlatforms().catch(() => {}); });
+  $('hub-copy-codex-autologin')?.addEventListener('click', copyCodexAutoLoginPrompt);
+  $('hub-codex-autologin-2')?.addEventListener('click', copyCodexAutoLoginPrompt);
+  $('hub-copy-codex-mcp')?.addEventListener('click', () => copyCommandText($('hub-codex-mcp-cmd')?.textContent, ' Codex MCP 命令'));
+  $('hub-copy-win-fast')?.addEventListener('click', () => copyCommandText($('hub-win-fast-cmd')?.textContent, ' Windows 安装命令'));
+  $('hub-copy-mac-fast')?.addEventListener('click', () => copyCommandText($('hub-mac-fast-cmd')?.textContent, ' macOS 安装命令'));
+  $('hub-schedule-health-refresh')?.addEventListener('click', () => loadScheduleHealth(true).then(msg => toast(msg)).catch(err => toast(err.message)));
+  $('hub-goto-daily-schedule')?.addEventListener('click', () => {
+    $('settings-hub-dialog')?.close();
+    showDaily();
+    const details = document.querySelector('.daily-schedule');
+    if (details) { details.open = true; details.scrollIntoView?.({behavior: 'smooth', block: 'center'}); }
+  });
+  $('ai-settings-button')?.addEventListener('click', () => {
+    $('settings-hub-dialog')?.close();
+    sidebarState.userOverride = true;
+    sidebarState.collapsed = false;
+    syncSidebarLayout();
+    if ($('ai-settings')) { $('ai-settings').open = true; $('ai-settings').scrollIntoView?.({behavior: 'smooth', block: 'center'}); }
+  });
+  function applyHubAiInputsToSidebar() {
+    if ($('hub-api-base-url') && $('api-base-url')) $('api-base-url').value = $('hub-api-base-url').value.trim();
+    if ($('hub-api-key') && $('api-key') && $('hub-api-key').value.trim()) $('api-key').value = $('hub-api-key').value.trim();
+    const modelVal = string($('hub-api-model')?.value).trim();
+    if (modelVal && $('api-model')) {
+      if ([...$('api-model').options].some(opt => opt.value === modelVal)) {
+        $('api-model').value = modelVal;
+      } else {
+        $('api-model').value = '__manual__';
+        if ($('api-model-manual')) $('api-model-manual').value = modelVal;
+      }
+      renderManualModel();
+    }
+    if ($('hub-api-format') && $('api-format')) $('api-format').value = $('hub-api-format').value;
+  }
+  $('hub-save-api-settings')?.addEventListener('click', async () => {
+    applyHubAiInputsToSidebar();
+    await saveAiSettings();
+    if ($('hub-api-message') && $('api-settings-message')) {
+      $('hub-api-message').textContent = $('api-settings-message').textContent;
+      $('hub-api-message').className = $('api-settings-message').className;
+      $('hub-api-message').hidden = !$('hub-api-message').textContent;
+    }
+    syncSettingsHubAiFields();
+  });
+  $('hub-test-api-settings')?.addEventListener('click', async () => {
+    applyHubAiInputsToSidebar();
+    await testAiSettings();
+    if ($('hub-api-message') && $('api-settings-message')) {
+      $('hub-api-message').textContent = $('api-settings-message').textContent;
+      $('hub-api-message').className = $('api-settings-message').className;
+      $('hub-api-message').hidden = !$('hub-api-message').textContent;
+    }
+    syncSettingsHubAiFields();
+  });
+  $('hub-preflight-run')?.addEventListener('click', () => {
+    const btn = $('hub-preflight-run');
+    if (btn) btn.disabled = true;
+    runDailyPreflight().then(msg => toast(msg)).catch(err => toast(err.message)).finally(() => { if (btn) btn.disabled = false; });
+  });
+  $('hub-evo-goto-daily')?.addEventListener('click', () => { $('settings-hub-dialog')?.close(); showDaily(); });
+  $('hub-evo-record')?.addEventListener('click', () => $('daily-evolve')?.click());
+  $('hub-evo-apply')?.addEventListener('click', () => $('daily-evolve-apply')?.click());
+
+  function renderOnboardingGoalChecklist() {
+    const listEl = $('onboarding-checklist');
+    const data = onboardingState.lastStatus;
+    if (!listEl || !data) return;
+    const goal = onboardingState.goal;
+    const preflightStage = list(onboardingState.lastVerify?.stages).find(s => s.id === 'download_path');
+    const eagleItem = {
+      ok: Boolean(data.eagle?.online),
+      title: 'Eagle 本地素材库',
+      detail: data.eagle?.online ? `已连接当前库「${data.eagle.library_name || 'eagle'}」` : '请先打开 Eagle 并载入目标素材库',
+    };
+    const preflightItem = {
+      ok: preflightStage?.state === 'ok' || Boolean(dailyUiState.preflight?.summary?.ok),
+      title: '下载链路预检',
+      detail: dailyUiState.preflight?.summary?.message || preflightStage?.detail || '点击上方「运行下载预检」确认网络与代理 Fake-IP 放行状态',
+    };
+    const authItem = {
+      ok: Boolean(data.auth?.pixiv_logged_in || data.auth?.weibo_logged_in || data.auth?.xhs_online),
+      title: '平台会话连接（按需登录）',
+      detail: `Pixiv ${data.auth?.pixiv_logged_in ? '已保存会话' : '待登录'} · 微博 ${data.auth?.weibo_logged_in ? '已保存会话' : '待登录'} · 小红书 ${data.auth?.xhs_online ? '服务在线' : '未启动'}`,
+    };
+    const items = goal === 'collections' ? [eagleItem] : (goal === 'visual' ? [eagleItem, preflightItem] : [eagleItem, preflightItem, authItem]);
+    listEl.replaceChildren(...items.map(item => {
+      const row = node('div', `onboarding-check-item${item.ok ? ' is-ok' : ''}`);
+      const badge = node('span', 'onboarding-check-badge', item.ok ? '就绪' : '待处理');
+      const textWrap = node('div', 'onboarding-check-text');
+      textWrap.append(node('b', '', item.title), node('small', '', item.detail));
+      row.append(badge, textWrap);
+      return row;
+    }));
+  }
+  function selectOnboardingGoal(goal, save = true) {
+    const next = ['daily', 'visual', 'collections'].includes(goal) ? goal : 'daily';
+    onboardingState.goal = next;
+    if (save) {
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('reference-desk-preferred-goal', next); } catch (_) {}
+    }
+    document.querySelectorAll('[data-onboarding-goal]').forEach(btn => {
+      const active = btn.dataset.onboardingGoal === next;
+      btn.classList?.toggle('is-selected', active);
+      btn.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+    });
+    const labels = {daily: '前往「画师日更」开始收图', visual: '前往「找参考图」开始检索', collections: '前往「Eagle 合集」浏览素材'};
+    if ($('onboarding-goto-daily')) $('onboarding-goto-daily').textContent = labels[next];
+    renderOnboardingGoalChecklist();
+  }
+  document.querySelectorAll('[data-onboarding-goal]').forEach(btn => btn.addEventListener('click', () => selectOnboardingGoal(btn.dataset.onboardingGoal, true)));
+
   async function loadOnboardingStatus() {
     const listEl = $('onboarding-checklist');
     const stagesEl = $('onboarding-setup-stages');
     const overallEl = $('onboarding-verify-overall');
-    if (listEl) listEl.replaceChildren(node('p', 'field-help', '正在检测本机环境与 Codex 状态…'));
+    if (listEl) listEl.replaceChildren(node('p', 'field-help', '正在检测当前目标必需的依赖…'));
     if (stagesEl) stagesEl.replaceChildren(node('p', 'field-help', '正在读取分阶段核验结果…'));
     try {
       const [statusRes, verifyRes] = await Promise.allSettled([
@@ -3830,40 +4349,11 @@
       ]);
       if (statusRes.status !== 'fulfilled') throw statusRes.reason;
       const data = statusRes.value;
-      const items = [
-        {
-          ok: Boolean(data.eagle?.online),
-          title: '1. Eagle 本地素材库',
-          detail: data.eagle?.online ? `已连接当前库「${data.eagle.library_name || 'eagle'}」` : '请先打开 Eagle（本机 41595 端口）并载入目标素材库',
-        },
-        {
-          ok: Boolean(data.codex_cli?.logged_in),
-          title: '2. Codex CLI 接入前提（可选）',
-          detail: string(data.codex_cli?.detail || (data.codex_cli?.installed ? '已检测到 Codex CLI' : '未检测到 Codex CLI，可先安装并运行 codex login')),
-        },
-        {
-          ok: Boolean(data.auth?.pixiv_logged_in || data.auth?.weibo_logged_in || data.auth?.xhs_online),
-          title: '3. 平台会话保存状态',
-          detail: `Pixiv ${data.auth?.pixiv_logged_in ? '已保存会话' : '待登录'} · 微博 ${data.auth?.weibo_logged_in ? '已保存会话' : '待登录'} · 小红书 ${data.auth?.xhs_online ? '服务在线' : '未启动'}`,
-        },
-        {
-          ok: Boolean(data.schedule?.os_health ? data.schedule.os_health.health === 'healthy' : data.schedule?.installed),
-          title: '4. 系统每日自动定时搜集',
-          detail: `${data.schedule?.os_health ? ({healthy: '系统任务正常', degraded: '部分依赖异常', failing: '任务异常/未启用', not_installed: '未安装系统任务', unknown: '待核验'}[string(data.schedule.os_health.health)] || '待核验') : (data.schedule?.installed ? '配置文件已生成（请在日更页实时核验系统任务）' : '尚未注册系统定时')} · ${list(data.schedule?.times).join(', ') || '09:00, 21:00'}（候选额度 ${data.schedule?.limit || dailyDefaultLimit()}）`,
-        },
-      ];
-      if (listEl) {
-        listEl.replaceChildren(...items.map(item => {
-          const row = node('div', `onboarding-check-item${item.ok ? ' is-ok' : ''}`);
-          const badge = node('span', 'onboarding-check-badge', item.ok ? '就绪' : '待处理');
-          const textWrap = node('div', 'onboarding-check-text');
-          textWrap.append(node('b', '', item.title), node('small', '', item.detail));
-          row.append(badge, textWrap);
-          return row;
-        }));
-      }
-      if (stagesEl && verifyRes.status === 'fulfilled' && verifyRes.value) {
-        const verify = verifyRes.value;
+      onboardingState.lastStatus = data;
+      onboardingState.lastVerify = verifyRes.status === 'fulfilled' ? verifyRes.value : null;
+      selectOnboardingGoal(onboardingState.goal, false);
+      if (stagesEl && onboardingState.lastVerify) {
+        const verify = onboardingState.lastVerify;
         const overallMap = {ready: '全部就绪', partial: '部分就绪', not_ready: '存在阻塞项'};
         const stageNames = {
           app: '应用配置',
@@ -3890,14 +4380,18 @@
         if (overallEl) overallEl.textContent = '不可用';
         stagesEl.replaceChildren(node('p', 'field-help', '暂未读取到分阶段核验接口。'));
       }
-      if ($('onboarding-codex-cmd') && data.codex_cli?.mcp_command) {
-        $('onboarding-codex-cmd').textContent = string(data.codex_cli.mcp_command);
+      if (data.codex_cli?.mcp_command) {
+        if ($('onboarding-codex-cmd')) $('onboarding-codex-cmd').textContent = string(data.codex_cli.mcp_command);
+        if ($('hub-codex-mcp-cmd')) $('hub-codex-mcp-cmd').textContent = string(data.codex_cli.mcp_command);
       }
-      if ($('onboarding-win-cmd') && data.install_commands?.windows_ps1) {
-        $('onboarding-win-cmd').textContent = string(data.install_commands.windows_ps1);
+      const capFast = capabilitiesState.data?.fast_install_commands || {};
+      const winInstallCmd = capFast.windows_bootstrap || capFast.windows_ps1 || data.install_commands?.windows_bootstrap || data.install_commands?.windows_ps1;
+      const macInstallCmd = capFast.macos_bootstrap || capFast.macos_sh || data.install_commands?.macos_bootstrap || data.install_commands?.macos_sh;
+      if (winInstallCmd && $('onboarding-win-cmd')) {
+        $('onboarding-win-cmd').textContent = string(winInstallCmd);
       }
-      if ($('onboarding-mac-cmd') && data.install_commands?.macos_sh) {
-        $('onboarding-mac-cmd').textContent = string(data.install_commands.macos_sh);
+      if (macInstallCmd && $('onboarding-mac-cmd')) {
+        $('onboarding-mac-cmd').textContent = string(macInstallCmd);
       }
     } catch (error) {
       if (listEl) listEl.replaceChildren(node('p', 'field-help', `体检读取失败：${error.message}`));
@@ -3906,27 +4400,46 @@
   $('onboarding-button')?.addEventListener('click', () => {
     $('onboarding-dialog')?.showModal();
     loadOnboardingStatus();
+    loadCapabilities();
   });
   $('close-onboarding')?.addEventListener('click', () => $('onboarding-dialog')?.close());
   $('onboarding-dialog')?.addEventListener('click', event => { if (event.target === $('onboarding-dialog')) $('onboarding-dialog').close(); });
   $('onboarding-refresh')?.addEventListener('click', loadOnboardingStatus);
+  $('onboarding-run-preflight')?.addEventListener('click', async () => {
+    try {
+      const msg = await runDailyPreflight();
+      toast(msg);
+      renderOnboardingGoalChecklist();
+    } catch (err) { toast(err.message); }
+  });
+  $('onboarding-open-connect')?.addEventListener('click', () => { $('onboarding-dialog')?.close(); openPlatformConnectModal('pixiv', false); });
+  $('onboarding-open-settings')?.addEventListener('click', () => { $('onboarding-dialog')?.close(); openSettingsHub('platforms'); });
+  $('onboarding-copy-autologin')?.addEventListener('click', copyCodexAutoLoginPrompt);
   $('onboarding-goto-daily')?.addEventListener('click', () => {
     $('onboarding-dialog')?.close();
-    showDaily();
+    if (onboardingState.goal === 'visual') showVisualSearch();
+    else if (onboardingState.goal === 'collections') showCollectionsHome();
+    else showDaily();
   });
   $('copy-codex-mcp')?.addEventListener('click', () => copyCommandText($('onboarding-codex-cmd')?.textContent, ' Codex MCP 命令'));
   $('copy-win-install')?.addEventListener('click', () => copyCommandText($('onboarding-win-cmd')?.textContent, ' Windows 安装命令'));
   $('copy-mac-install')?.addEventListener('click', () => copyCommandText($('onboarding-mac-cmd')?.textContent, ' macOS 安装命令'));
 
-  Promise.allSettled([loadStatus(), loadJobs(true), loadAiSettings(), loadCollections(), loadWorkbenchSummary(), loadDailyAuth(), loadPreferences()]).then(results => {
+  Promise.allSettled([loadStatus(), loadJobs(true), loadAiSettings(), loadCollections(), loadWorkbenchSummary(), loadDailyAuth(), loadPreferences(), loadCapabilities()]).then(results => {
     results.forEach((result, index) => {
       if (result.status !== 'rejected') return;
       if (index === 0) { $('ai-badge').textContent = '连接待检查'; $('ai-badge').className = 'ai-badge unavailable'; $('huaban-browser-status').textContent = '花瓣专用浏览器连接待检查。工作台恢复后点击刷新。'; }
       if (index === 2) { $('api-config-status').textContent = '读取失败'; settingsMessage(`无法读取配置：${result.reason.message}`, 'error'); return; }
-      if (index === 3 || index === 4 || index === 5) return;
+      if (index >= 3) return;
       $('connection-error').textContent = `无法连接工作台：${result.reason.message}。服务恢复后点击刷新。`;
       $('connection-error').hidden = false;
     });
-    if (['visual', 'search'].includes(new URLSearchParams(location.search).get('view'))) showVisualSearch();
+    const urlView = new URLSearchParams(location.search).get('view');
+    if (['visual', 'search'].includes(urlView)) showVisualSearch();
+    else if (urlView === 'collections') showCollectionsHome();
+    else if (['jobs', 'job'].includes(urlView)) showJobs();
+    else if (onboardingState.goal === 'visual') showVisualSearch();
+    else if (onboardingState.goal === 'collections') showCollectionsHome();
+    else showDaily();
   });
 })();

@@ -1,28 +1,32 @@
-# 参考图工作台 · Visual Reference Hub (`v0.19.2`)
+# 参考图工作台 · Visual Reference Hub (`v0.20.0`)
+
+## 独立离线安装包 `.exe` / `.dmg`（免 Python/PyPI，国内首选）
+
+直接在 [GitHub Releases](https://github.com/XwenQing/visual-reference-hub/releases) 下载 Windows `ReferenceDesk-<版本>-windows-x64-setup.exe` 或 macOS `ReferenceDesk-<版本>-macos-arm64.dmg` / `macos-x64.dmg`。安装包自带运行环境；下载后安装与启动无需访问 PyPI，平台采集仍需网络。
+
+**极速测速引导器一行命令**（引导器本身需要联网，测速直连与镜像，显示下载进度，严格校验 SHA-256 后才安装）：
+
+Windows PowerShell：
+
+```powershell
+irm https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/bootstrap.ps1 | iex
+```
+
+macOS 终端：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/bootstrap.sh | bash
+```
+
+已下载源码也可双击 `极速一键安装_Windows.bat` / `极速一键安装_macOS.command`。`REFERENCE_HUB_MIRRORS` 可用逗号分隔的 HTTPS 镜像域名前缀覆盖默认镜像（`https://ghfast.top/`、`https://gh-proxy.com/`）；直连始终参与测速。原始引导脚本首次下载仍需能访问 `raw.githubusercontent.com`，受阻时请手动下载 Releases 安装包或在源码中运行引导器。镜像会接收公开下载请求；校验文件和安装包来自同一发布，SHA-256 用于一致性检查，请选择你信任的线路。缺失校验记录、重复记录或校验失败均中止安装。
+
+安装后会尝试注册已安装的 Codex MCP，并打开 `http://127.0.0.1:8766/`；没有 Codex 时显示可复制的接入命令。引导器不安装 Codex，不自动启用每日采集。macOS 拷贝到 `/Applications` 需要相应目录权限；权限、签名或系统提示请本人按系统流程处理。Windows 使用当前用户安装目录，执行 `/S` 静默安装。
+
+[如果对你有帮助，欢迎点击项目右上角 **Star** 收藏支持](https://github.com/XwenQing/visual-reference-hub)（如果对你有帮助，欢迎前往 GitHub 点 Star 收藏支持本项目）。
 
 描述设计需求，自动拆成中英搜索词，跨平台搜集参考图，下载去重，再用视觉模型生成分类、标签、配色、相关性评分和参考理由。结果可以导入 Eagle，以项目合集和主题子合集管理，内置 **画师日更自动巡检、微博扫码/Pixiv 持久化登录、专业看图灯箱与自进化观测台**。
 
 工作台包含本机网页、HTTP API、命令行、MCP 和配套 Codex Skill，**完整支持 Windows 10/11 与 macOS 13+**。模型配置和采集数据保存在自己的电脑上，仓库不包含密钥、Cookie 或采集图片。
-
-## 🚀 一键安装并接入 Codex（Windows & macOS）
-
-> 📘 **新手必看图文使用手册（含使用前提、扫码登录、每日自动定时与 Codex 协同示范）**：[Windows / macOS & Codex 图文使用指南](docs/USER_GUIDE_CODEX.md)
-
-**Windows（PowerShell 一键安装并配置 Codex + 8766 常驻服务 + 每日定时）**：
-
-```powershell
-irm https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.ps1 | iex
-```
-
-**macOS（终端一键安装并配置 Codex + 8766 常驻服务 + 每日定时）**：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.sh | bash
-```
-
-也可直接双击仓库根目录脚本：
-- **Windows**：`安装依赖_Windows.bat` → `一键配置Codex接入与每日自动搜集_Windows.bat`（或 `启动参考图工作台_Windows.bat`）
-- **macOS**：`安装依赖.command` → `一键配置Codex接入与每日自动搜集_macOS.command`（或 `启动参考图工作台.command`）
 
 ## 桌面安装版（macOS / Windows）
 
@@ -30,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/
 
 安装版配置和图片保存在用户资料目录，与源码版本分别保存。升级或卸载前停止采集并断开 MCP 连接；卸载保留用户资料。首次安装、签名提示、花瓣浏览器、退出方式及 MCP 接入见 [桌面安装说明](docs/DESKTOP_INSTALLATION.md)。构建入口为 `scripts/build_desktop.py`，产物和 SHA-256 在 `dist/`；各平台验证状态见 [验证记录](docs/DESKTOP_VERIFICATION.md)。
 
-## 安装与启动
+## 开发者源码安装与启动
 
 需要 **Python 3.12 或更高版本**。当前实际验证环境为 macOS；`.command` 脚本供 macOS 使用。Eagle 功能需要安装并打开 [Eagle](https://eagle.cool/)，载入目标素材库。
 
@@ -146,7 +150,7 @@ HTTP 一键操作为 `POST /api/jobs/{id}/eagle/selection`，提交 `result_ids`
 | 小红书 | 通过本机 `xiaohongshu-mcp` 搜索图文笔记和读取指定笔记图片；需要先启动服务并登录，指定笔记需带 `xsec_token` |
 | 抖音 | 通过本机 `TikTokDownloader` API 搜索图集和视频封面；只保存图片，不下载视频；需要先启动 API 服务 |
 
-默认选择 Pinterest 和 ArtStation；微博、ShotDeck、新片场暂未接入。Behance、ArtStation 和 Pinterest 指定作者/画板使用公开匿名提取器，不读取浏览器 Cookie 或 gallery-dl 用户配置，Pinterest 画板路线暂不沿用关键词路线的 Cookie 文件。每次最多 10 个来源链接，需同时选择对应图源；某平台有指定链接时仅从这些来源采集，失败不会改成该平台全站搜索。关注扩展仅 ArtStation 作者支持，`discover_following` 默认 false，`max_following_authors` 默认 3、上限 10，固定一层，每个作者最多抽样 6 张，仍需独立风格筛选。其他平台关注、Pinterest 账号整库、Behance Moodboard 和 X 作者时间线尚未接入。`GET /api/source-capabilities` 返回支持范围。所有来源均受访问状态和限流影响；当前匿名实测 ArtStation `jama` 作者取得作品元数据，Behance 样本返回 403；Pinterest 画板与关注扩展只完成模拟回归，不能据此承诺实时可采。
+普通搜索默认选择 Pinterest 和 ArtStation；画师日更已接入微博（需扫码登录）及本机小红书服务。ShotDeck、新片场暂未接入。Behance、ArtStation 和 Pinterest 指定作者/画板使用公开匿名提取器，不读取浏览器 Cookie 或 gallery-dl 用户配置，Pinterest 画板路线暂不沿用关键词路线的 Cookie 文件。每次最多 10 个来源链接，需同时选择对应图源；某平台有指定链接时仅从这些来源采集，失败不会改成该平台全站搜索。关注扩展仅 ArtStation 作者支持，`discover_following` 默认 false，`max_following_authors` 默认 3、上限 10，固定一层，每个作者最多抽样 6 张，仍需独立风格筛选。其他平台关注、Pinterest 账号整库、Behance Moodboard 和 X 作者时间线尚未接入。`GET /api/source-capabilities` 返回支持范围。所有来源均受访问状态和限流影响；当前匿名实测 ArtStation `jama` 作者取得作品元数据，Behance 样本返回 403；Pinterest 画板与关注扩展只完成模拟回归，不能据此承诺实时可采。
 
 Pixiv 可在左侧直接勾选，按关键词搜图，或在「指定作者与作品」粘贴 `https://www.pixiv.net/artworks/作品ID`、`https://www.pixiv.net/users/作者ID`。支持语言前缀；作者 `/illustrations` 和 `/manga` 分区会保持原范围，作者根页采集插画和漫画。指定来源不会回退全站搜索。多图按图片数量限额，使用接口实际返回的原图地址，不从缩略图猜原图；仅有可用预览时标题标注「预览图」。搜索使用普通标签匹配和安全模式，不使用会员热门排序；动图、小说、书签和关注扩展尚未接入。
 
@@ -300,3 +304,11 @@ Eagle 写入请求使用当前 `library_key` 校验目标库。完整字段和�
 测试使用模拟服务和临时文件，不需要真实模型密钥或 Eagle 素材库。运行依赖固定在 `requirements.txt`。Pinterest 和 Behance 指定作品导入分别使用 [pinterest-dl](https://github.com/sean1832/pinterest-dl) 和 [gallery-dl](https://github.com/mikf/gallery-dl)，X 搜索和公开帖子使用无需登录的 FxTwitter 公开接口；Behance 关键词搜索通过其匿名公开 GraphQL 接口搜索作品并读取 `ImageModule` 图片，不读取用户账号 Cookie；每次最多 3 个关键词、每词 30 个作品，受来源时间上限约束。优先原图，超出 4000 万像素时选接口提供的较小版本；详情受限时仅使用已取得的作品封面，标题会标注，拦截或限流后不继续请求。本机 DNS 含保留 Teredo IPv6 时，仅对固定 Behance 图片 CDN、HTTPS 且存在本机代理的情况，通过 Cloudflare 公共 DNS 复核 A/AAAA；全部地址须为公网，其他内网地址仍拒绝。适配器在 `collectors.py`，项目没有复制这些工具的源码。X 接口只读取帖子文字、作者和 `media.photos` 原图，不读取视频、引用帖或头像；公开搜索、帖子和图片下载是否可用仍取决于平台、接口服务和网络的当前状态。
 
 Eagle 旧版本清除空描述或收藏的兼容逻辑见开发说明。提交问题时可附图源、程序版本和脱敏后的报错，请勿附真实密钥、Cookie、个人素材库或整个 `data/`。
+
+## 平台能力、服务管理与自动登录引导
+
+`GET /api/art-collector/capabilities` 是六个平台的统一能力表，包含登录方式、默认选择、会话边界、仓库入口、极速安装命令和可复制的 Codex 引导提示词。匿名平台可用性仍受网络、限流和风控影响。
+
+小红书可通过 `POST /api/art-collector/xhs/service/install` 异步安装（HTTP 202），`GET /api/art-collector/xhs/service` 查看字节数、总大小、阶段与进度，再通过 `POST .../start` / `POST .../stop` 启停。仅支持 Windows/macOS amd64/arm64；程序、日志与 PID 放在应用数据目录 `services/xiaohongshu/`。首次启动可能下载约 181 MB 浏览器，状态会提示，实际大小由上游决定。不注册系统自启（`autostart_enabled=false`）。只终止本工作台持有进程句柄的服务；工作台重启前请先停止托管服务，重启后不会凭旧 PID 文件误杀进程。已有外部服务不会被接管。
+
+在 Codex 中按 `get_setup_verify` → `get_platform_status` → 必要时 `get_xhs_service_status` / `manage_xhs_service` → `start_platform_login` / `poll_platform_login` → `run_download_preflight` 操作。登录和扫码由本人完成；已保存，会话过期或平台验证时需重新登录。完整步骤见 [使用指南](docs/USER_GUIDE_CODEX.md) 与 [配套 Skill](skills/visual-reference-hub/SKILL.md)。

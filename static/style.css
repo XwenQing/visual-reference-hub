@@ -3905,3 +3905,43 @@ legend{padding:0}
 @media(max-width:760px){
   .daily-platform-cards,.daily-stats-5,.onboarding-stages{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* ==================== v0.20.0 Layout Declutter, Collapsible Sidebar & Modals (Zero Reskin) ==================== */
+.topbar-brand-group{display:flex;align-items:center;gap:12px;min-width:0}
+.sidebar-toggle-btn{height:32px;padding:0 10px;border:1px solid rgba(255,255,255,0.2);border-radius:2px;background:rgba(255,255,255,0.06);color:#E2E8F0;font-size:12px;font-weight:600;white-space:nowrap;flex-shrink:0}
+.sidebar-toggle-btn:hover{border-color:var(--yellow);color:var(--yellow)}
+.settings-hub-trigger{cursor:pointer;border-color:rgba(236,208,24,0.55);background:rgba(236,208,24,0.14);color:var(--yellow)}
+.settings-hub-trigger:hover{background:var(--yellow);color:var(--ink);border-color:var(--yellow)}
+.view-tab.is-group-active{border-color:rgba(236,208,24,0.55);color:var(--yellow)}
+.workspace.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
+.search-subtabs{display:flex;align-items:center;gap:8px;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sub-tab{padding:6px 14px;border:1.5px solid var(--line-strong);border-radius:2px;background:var(--surface-alt);color:var(--muted);font-size:12px;font-weight:700}
+.sub-tab:hover{border-color:var(--ink);color:var(--ink)}
+.sub-tab.active{background:var(--ink);border-color:var(--ink);color:var(--yellow)}
+.onboarding-goal-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.onboarding-goal-card{display:grid;gap:4px;text-align:left;padding:12px;border:1.5px solid var(--line-strong);border-radius:2px;background:var(--surface);color:var(--ink)}
+.onboarding-goal-card:hover{border-color:var(--ink)}
+.onboarding-goal-card.is-selected{border-color:var(--ink);background:var(--yellow-pale);box-shadow:inset 0 0 0 1px var(--ink)}
+.onboarding-goal-card b{font-size:13px}
+.onboarding-goal-card small{font-size:11px;color:var(--muted);line-height:1.45}
+.onboarding-stages-details,.onboarding-new-pc{margin-top:8px}
+.settings-hub-dialog,.platform-connect-dialog{width:min(840px,calc(100vw - 32px));max-height:calc(100dvh - 48px);padding:0;border:1.5px solid var(--ink);border-radius:2px;clip-path:var(--chamfer-lg);background:var(--surface);color:var(--ink);overflow:auto}
+.platform-connect-dialog{width:min(640px,calc(100vw - 32px))}
+.settings-hub-dialog::backdrop,.platform-connect-dialog::backdrop{background:rgba(15,18,24,0.68);backdrop-filter:blur(4px)}
+.settings-hub-layout{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:420px}
+.settings-hub-tabs{display:flex;flex-direction:column;gap:4px;padding:14px 12px;background:var(--surface-alt);border-right:1px solid var(--line)}
+.settings-hub-tab{text-align:left;padding:9px 12px;border-radius:2px;border:1px solid transparent;font-size:12px;font-weight:600;color:var(--muted)}
+.settings-hub-tab:hover{color:var(--ink);background:var(--surface)}
+.settings-hub-tab.active{background:var(--ink);color:var(--yellow);border-color:var(--ink)}
+.settings-hub-body{padding:20px 22px;display:grid;align-content:start;gap:14px;min-width:0}
+.settings-hub-pane{display:grid;gap:12px;min-width:0}
+.connect-platform-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.connect-pane{display:grid;gap:10px;padding:14px;border:1px solid var(--line-strong);border-radius:2px;background:var(--surface-alt)}
+.xhs-progress-wrap{display:grid;gap:6px}
+.xhs-progress-track{height:8px;width:100%;background:var(--surface-well);border:1px solid var(--line-strong);border-radius:1px;overflow:hidden}
+.xhs-progress-bar{display:block;height:100%;width:0;background:var(--yellow);border-right:2px solid var(--ink);transition:width 0.2s ease}
+@media(max-width:720px){
+  .settings-hub-layout{grid-template-columns:1fr}
+  .settings-hub-tabs{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}
+  .onboarding-goal-cards{grid-template-columns:1fr}
+}

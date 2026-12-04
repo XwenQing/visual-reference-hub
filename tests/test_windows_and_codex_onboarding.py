@@ -384,7 +384,7 @@ def test_onboarding_schema_is_local_only_and_redacts_all_details(isolated, monke
         assert response.status_code == 200
         assert client.get('/api/onboarding/status', headers={'host': 'evil.example'}).status_code == 403
     body = response.json()
-    assert body['version'] == '0.19.2'
+    assert body['version'] == '0.20.0'
     assert body['os'] == {'darwin': 'macos', 'win32': 'windows', 'linux': 'linux'}[target]
     assert body['root_dir'] == str(ROOT) and body['python_executable'] == sys.executable
     assert body['mcp_entry'] == str(ROOT / 'reference_mcp.py')

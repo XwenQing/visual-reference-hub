@@ -6,23 +6,26 @@
   <meta name="theme-color" content="#1B1F26">
   <title>参考图工作台</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='0,0 25,0 32,7 32,32 0,32' fill='%2314171C'/%3E%3Cpath d='M7 13V7h6m6 0h6v6m0 6v6h-6m-6 0H7v-6' fill='none' stroke='%23ECD018' stroke-width='2.2'/%3E%3Crect x='13.5' y='13.5' width='5' height='5' fill='%23ECD018'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/style.css?v=0.19.2">
-  <script src="/static/app.js?v=0.19.2" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=0.20.0">
+  <script src="/static/app.js?v=0.20.0" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="参考图工作台首页">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M5 11V5h6M17 5h6v6M23 17v6h-6M11 23H5v-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><circle cx="14" cy="14" r="3" fill="currentColor"/></svg></span>
-      <span>参考图工作台<span class="brand-en">OPERATIONAL REFERENCE DESK</span></span>
-    </a>
+    <div class="topbar-brand-group">
+      <button id="sidebar-toggle" class="sidebar-toggle-btn" type="button" aria-expanded="false" aria-controls="brief-panel" title="展开或收起左侧搜索栏">☰ 搜索栏</button>
+      <a class="brand" href="/" aria-label="参考图工作台首页">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M5 11V5h6M17 5h6v6M23 17v6h-6M11 23H5v-6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><circle cx="14" cy="14" r="3" fill="currentColor"/></svg></span>
+        <span>参考图工作台<span class="brand-en">OPERATIONAL REFERENCE DESK</span></span>
+      </a>
+    </div>
     <nav class="topbar-nav" aria-label="主视图导航">
-      <div class="view-tabs" aria-label="素材与搜集记录"><button id="view-collections" class="view-tab active" type="button" aria-pressed="true">Eagle 合集</button><button id="view-visual" class="view-tab" type="button" aria-pressed="false">搜索结果</button><button id="view-jobs" class="view-tab" type="button" aria-pressed="false">搜集记录</button><button id="view-daily" class="view-tab" type="button" aria-pressed="false">画师日更</button></div>
+      <div class="view-tabs" aria-label="核心工作视图"><button id="view-daily" class="view-tab" type="button" aria-pressed="false">画师日更</button><button id="view-visual" class="view-tab" type="button" aria-pressed="false">找参考图</button><button id="view-collections" class="view-tab active" type="button" aria-pressed="true">Eagle 合集</button></div>
     </nav>
-    <div class="topbar-meta"><button id="onboarding-button" class="ai-badge onboarding-trigger" type="button" title="新手体检、Windows/Mac 安装与 Codex 每日自动搜集配置">新手 / Codex</button><span class="local-badge"><span class="status-dot"></span>本地工作台</span><span id="ai-badge" class="ai-badge">检查 AI 连接…</span><span id="eagle-badge" class="ai-badge">检查 Eagle…</span></div>
+    <div class="topbar-meta"><span id="eagle-badge" class="ai-badge">检查 Eagle…</span><button id="ai-badge" class="ai-badge" type="button" title="点击配置模型 API 与本地 Codex">检查 AI…</button><button id="onboarding-button" class="ai-badge onboarding-trigger" type="button" title="3 步目标向导与快速体检">新手向导</button><button id="settings-hub-button" class="ai-badge settings-hub-trigger" type="button" title="平台登录、每日定时、模型 API、Codex MCP、下载预检与关于">⚙ 设置与接入</button></div>
   </header>
 
-  <main class="workspace">
-    <aside class="brief-panel" aria-label="参考搜索">
+  <main id="workspace-main" class="workspace">
+    <aside id="brief-panel" class="brief-panel" aria-label="参考搜索">
       <div class="rail-header-bar"><span class="rail-header-tag"><em></em>INDEX &amp; COMPOSER</span><span class="rail-header-code">SYS-01</span></div>
       <details id="rail-index-panel" class="rail-index-panel" open>
         <summary>合集快速索引<span id="rail-index-count">0 个合集</span></summary>
@@ -82,7 +85,7 @@
             <p id="huaban-browser-status" class="field-help" role="status">花瓣专用浏览器：检查连接…</p>
             <p id="social-collectors-status" class="field-help" role="status">小红书 / 抖音采集服务：检查连接…</p>
           </details>
-          <div id="search-auth-strip" class="search-auth-strip"><span>Pixiv / 微博会话：</span><b id="search-auth-summary">检查中…</b><button id="search-open-daily-auth" class="text-button" type="button">去扫码 / 登录一次</button></div>
+          <div id="search-auth-strip" class="search-auth-strip"><span>平台会话：</span><b id="search-auth-summary">检查中…</b><button id="search-open-daily-auth" class="text-button" type="button">连接与登录</button></div>
         </fieldset>
 
         </div>
@@ -179,6 +182,7 @@
                 <h4 class="daily-zone-head">平台连接状态与下载链路预检</h4>
                 <div class="daily-zone-actions">
                   <span id="daily-platforms-checked-at" class="field-help"></span>
+                  <button id="daily-open-connect-modal" class="button primary" type="button">管理平台登录 / 小红书服务</button>
                   <button id="daily-platforms-refresh" class="button" type="button">刷新平台状态</button>
                   <button id="daily-preflight-run" class="button" type="button">运行下载链路预检</button>
                 </div>
@@ -229,9 +233,9 @@
                 <label class="daily-pill-toggle"><input id="daily-src-artstation" type="checkbox" checked><span>ArtStation · <small id="daily-src-artstation-tag">可直连</small></span></label>
                 <label class="daily-pill-toggle"><input id="daily-src-pinterest" type="checkbox" checked><span>Pinterest · <small id="daily-src-pinterest-tag">可直连</small></span></label>
                 <label class="daily-pill-toggle"><input id="daily-src-x" type="checkbox" checked><span>X / Twitter · <small id="daily-src-x-tag">公开/限流</small></span></label>
-                <label class="daily-pill-toggle"><input id="daily-src-pixiv" type="checkbox"><span>Pixiv · <small id="daily-src-pixiv-tag">待登录</small></span></label>
-                <label class="daily-pill-toggle"><input id="daily-src-weibo" type="checkbox"><span>微博 · <small id="daily-src-weibo-tag">待登录</small></span></label>
-                <label class="daily-pill-toggle"><input id="daily-src-xhs" type="checkbox"><span>小红书 · <small id="daily-src-xhs-tag">本机服务</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-pixiv" type="checkbox" checked><span>Pixiv · <small id="daily-src-pixiv-tag">待登录</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-weibo" type="checkbox" checked><span>微博 · <small id="daily-src-weibo-tag">待登录</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-xhs" type="checkbox" checked><span>小红书 · <small id="daily-src-xhs-tag">本机服务</small></span></label>
               </div>
               <div class="daily-folder-picker-row">
                 <label class="field-label" for="daily-target-folder">导入到 Eagle 目标文件夹</label>
@@ -307,14 +311,14 @@
           <section class="daily-card">
             <h3>3. 今日收获</h3><div id="daily-runs"></div>
             <p id="daily-evolution-summary" class="field-help"></p>
-            <div class="evo-actions">
+            <div id="daily-evo-actions" class="evo-actions">
               <button id="daily-evolve" class="button" type="button">记录习惯并生成建议</button>
               <button id="daily-evolve-apply" class="button primary" type="button">安全自动调优</button>
             </div>
-            <p class="field-help">整理后点一下记录偏好，或运行安全自动调优（单步增减严格受限于护栏范围，可随时一键回退）。</p>
+            <p id="daily-evo-help" class="field-help">完成首轮有效入库后，可在此或「设置与接入 → 高级自进化观测」查看产出遥测与安全调优。</p>
             <div id="daily-evolution-observatory" class="evo-observatory" aria-label="自进化观测台">
               <div id="daily-evo-drift" class="evo-drift-banner" hidden></div>
-              <div class="evo-grid">
+              <div id="daily-evo-grid" class="evo-grid">
                 <section class="evo-panel" aria-label="平台产出遥测">
                   <h4 class="evo-subhead">平台产出遥测</h4>
                   <div id="daily-evo-platforms" class="evo-platforms"></div>
@@ -338,6 +342,7 @@
           <pre id="daily-debug-output" class="daily-output" hidden></pre>
         </details>
       </section>
+      <div id="search-subtabs" class="search-subtabs" role="tablist" aria-label="找参考图子视图" hidden><button id="search-subtab-visual" class="sub-tab active" type="button" aria-pressed="true">实时搜索</button><button id="view-jobs" class="sub-tab" type="button" aria-pressed="false">搜集记录</button></div>
       <section id="visual-search-panel" class="visual-search-panel" aria-labelledby="visual-search-title" hidden>
         <div class="visual-search-intro"><div><h3 id="visual-search-title">探索相似与关联灵感</h3><p>从左侧开始搜索，在这里比较、收藏并选出值得保存的图片。</p></div><span id="visual-search-status" class="visual-search-status" role="status"></span></div>
         <div id="visual-preference-strip" class="visual-preference-strip" hidden>
@@ -390,30 +395,218 @@
   <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="detail-title"><button id="close-detail" type="button" class="icon-button detail-close" aria-label="关闭图片详情">×</button><div class="detail-layout"><div class="detail-stage"><div class="detail-lightbox-toolbar"><div class="detail-nav" role="group" aria-label="切换参考图片"><button id="detail-prev" type="button" class="detail-nav-btn" aria-label="上一张" title="上一张 (←)">←</button><span id="detail-counter" class="detail-counter"></span><button id="detail-next" type="button" class="detail-nav-btn" aria-label="下一张" title="下一张 (→)">→</button></div><button id="detail-zoom-toggle" type="button" class="detail-zoom-btn" aria-pressed="false" title="切换适应窗口或 1:1 原图尺寸">1:1 原图</button></div><div id="detail-image-wrap" class="detail-image-wrap"><img id="detail-image" alt=""></div></div><div class="detail-info"><div id="detail-source" class="detail-source"></div><h2 id="detail-title"></h2><div id="detail-telemetry" class="detail-telemetry" hidden></div><div id="detail-tags" class="detail-tags"></div><div id="detail-selection" class="detail-selection" hidden></div><div class="detail-reason"><h3 id="detail-reason-title">为什么值得参考</h3><p id="detail-reason"></p></div><div id="detail-category-field" class="detail-category"><label for="detail-category">导出分类</label><input id="detail-category" type="text" maxlength="80"><button id="save-category" type="button" class="text-button">保存</button></div><p id="detail-job-edit-note" class="field-help" hidden>调整本次搜集记录的导出分类；合集归类请在 Eagle 中整理。</p><div id="detail-collection-category" class="detail-collection-category" hidden></div><div id="detail-palette" class="detail-palette"></div><p id="detail-meta" class="detail-meta"></p><div class="detail-actions"><button id="detail-star" class="button" type="button">☆ 收藏参考</button><a id="detail-original" class="button button-primary" href="#" target="_blank" rel="noopener noreferrer">查看原始来源 <span aria-hidden="true">↗</span></a></div><a id="detail-download" class="detail-download" href="#" download>下载这张图片</a></div></div></dialog>
   <dialog id="onboarding-dialog" class="onboarding-dialog" aria-labelledby="onboarding-title">
     <div class="onboarding-head">
-      <div><span class="onboarding-eyebrow">ONBOARDING &amp; CODEX SETUP</span><h2 id="onboarding-title">新手体检与 Codex 自动搜集接入</h2></div>
+      <div><span class="onboarding-eyebrow">QUICK START · 3-STEP GUIDE</span><h2 id="onboarding-title">3 步快速开始</h2></div>
       <button id="close-onboarding" class="icon-button" type="button" aria-label="关闭引导">×</button>
     </div>
     <div class="onboarding-body">
-      <p class="field-help">支持 Windows 与 macOS 双端。下方先分阶段核验当前环境与链路状态，需要时再用命令行把工作台接入 Codex 或在新电脑安装。</p>
-      <div id="onboarding-checklist" class="onboarding-checklist"></div>
-      <div class="onboarding-section">
-        <div class="onboarding-section-head"><b>分阶段环境核验（只读）</b><span id="onboarding-verify-overall" class="onboarding-check-badge">检查中</span></div>
-        <div id="onboarding-setup-stages" class="onboarding-stages"></div>
-      </div>
-      <div class="onboarding-section">
-        <div class="onboarding-section-head"><b>1. 将本工作台接入 Codex（MCP）</b><button id="copy-codex-mcp" class="button" type="button">复制命令</button></div>
-        <p class="field-help">前提：已安装 Codex CLI 并完成 <code>codex login</code>。运行后重启/新开 Codex 会话即可直接调用参考图工具。</p>
+      <section id="onboarding-step-1" class="onboarding-section">
+        <div class="onboarding-section-head"><b>第 1 步 · 选择你现在想做的事</b><span class="field-help">选择后会记住为默认首页</span></div>
+        <div class="onboarding-goal-cards" role="radiogroup" aria-label="默认使用目标">
+          <button type="button" class="onboarding-goal-card is-selected" data-onboarding-goal="daily" aria-pressed="true"><b>画师日更（推荐）</b><small>每天自动收好图，下载原图并按 00–07 分类入库 Eagle</small></button>
+          <button type="button" class="onboarding-goal-card" data-onboarding-goal="visual" aria-pressed="false"><b>找参考图</b><small>用文字或参考图检索本地 Eagle 与外部平台</small></button>
+          <button type="button" class="onboarding-goal-card" data-onboarding-goal="collections" aria-pressed="false"><b>Eagle 合集</b><small>直接浏览、筛选与整理已有的项目参考合集</small></button>
+        </div>
+      </section>
+      <section id="onboarding-step-2" class="onboarding-section">
+        <div class="onboarding-section-head"><b>第 2 步 · 只检查当前目标必需的依赖</b><div class="onboarding-copy-group"><button id="onboarding-run-preflight" class="button" type="button">运行下载预检</button><button id="onboarding-open-connect" class="button" type="button">平台连接 / 登录</button><button id="onboarding-refresh" class="button" type="button">重新检查</button></div></div>
+        <div id="onboarding-checklist" class="onboarding-checklist"></div>
+        <details class="extra-options onboarding-stages-details">
+          <summary>查看完整 8 阶段环境核验（只读）<span id="onboarding-verify-overall" class="onboarding-check-badge">检查中</span></summary>
+          <div id="onboarding-setup-stages" class="onboarding-stages"></div>
+        </details>
+      </section>
+      <section id="onboarding-step-3" class="onboarding-section">
+        <div class="onboarding-section-head"><b>第 3 步 · 可选：接入 Codex 自动协同</b><div class="onboarding-copy-group"><button id="onboarding-copy-autologin" class="button primary" type="button">一键复制给 Codex 自动引导登录与环境配置</button><button id="copy-codex-mcp" class="button" type="button">复制 MCP 命令</button></div></div>
+        <p class="field-help">可选功能：已安装 Codex CLI 并登录后，运行下方命令即可让 Codex 协助检查平台登录、下载链路与每日巡检。</p>
         <code id="onboarding-codex-cmd" class="onboarding-code">正在生成当前电脑的 Codex 接入命令…</code>
-      </div>
-      <div class="onboarding-section">
-        <div class="onboarding-section-head"><b>2. 新电脑 / Windows &amp; macOS 一键安装（GitHub）</b><div class="onboarding-copy-group"><button id="copy-win-install" class="button" type="button">复制 Windows</button><button id="copy-mac-install" class="button" type="button">复制 macOS</button></div></div>
-        <p class="field-help">自动配置 Python 3.12 环境、安装工作台后台服务（8766 端口）、注册 Codex MCP 与 Skill，并初始化每日定时搜集。</p>
-        <code id="onboarding-win-cmd" class="onboarding-code">irm https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.ps1 | iex</code>
-        <code id="onboarding-mac-cmd" class="onboarding-code">curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.sh | bash</code>
-      </div>
+        <details class="extra-options onboarding-new-pc">
+          <summary>换新电脑时使用：Windows / macOS 一键安装脚本</summary>
+          <div class="onboarding-copy-group"><button id="copy-win-install" class="button" type="button">复制 Windows 命令</button><button id="copy-mac-install" class="button" type="button">复制 macOS 命令</button></div>
+          <code id="onboarding-win-cmd" class="onboarding-code">irm https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.ps1 | iex</code>
+          <code id="onboarding-mac-cmd" class="onboarding-code">curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.sh | bash</code>
+        </details>
+      </section>
       <div class="onboarding-actions">
-        <button id="onboarding-refresh" class="button" type="button">重新体检</button>
-        <button id="onboarding-goto-daily" class="button button-primary" type="button">前往「画师日更」设置定时与扫码</button>
+        <button id="onboarding-open-settings" class="button" type="button">打开「设置与接入」</button>
+        <button id="onboarding-goto-daily" class="button button-primary" type="button">进入所选工作视图</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="settings-hub-dialog" class="settings-hub-dialog" aria-labelledby="settings-hub-title">
+    <div class="onboarding-head">
+      <div><span class="onboarding-eyebrow">SETTINGS &amp; CONNECTIONS</span><h2 id="settings-hub-title">设置与接入</h2></div>
+      <button id="close-settings-hub" class="icon-button" type="button" aria-label="关闭设置与接入">×</button>
+    </div>
+    <div class="settings-hub-layout">
+      <nav class="settings-hub-tabs" role="tablist" aria-label="设置分类">
+        <button type="button" class="settings-hub-tab active" data-settings-tab="platforms" role="tab" aria-selected="true">1. 平台登录与连接</button>
+        <button type="button" class="settings-hub-tab" data-settings-tab="schedule" role="tab" aria-selected="false">2. 每日定时任务</button>
+        <button type="button" class="settings-hub-tab" data-settings-tab="ai" role="tab" aria-selected="false">3. API / 模型</button>
+        <button type="button" class="settings-hub-tab" data-settings-tab="codex" role="tab" aria-selected="false">4. Codex MCP 与迁移</button>
+        <button type="button" class="settings-hub-tab" data-settings-tab="preflight" role="tab" aria-selected="false">5. 下载链路预检</button>
+        <button type="button" class="settings-hub-tab" data-settings-tab="evolution" role="tab" aria-selected="false">6. 高级自进化观测</button>
+        <button type="button" class="settings-hub-tab" data-settings-tab="about" role="tab" aria-selected="false">7. 关于与支持</button>
+      </nav>
+      <div class="settings-hub-body">
+        <section class="settings-hub-pane" data-settings-pane="platforms">
+          <div class="onboarding-section-head"><b>平台登录与连接状态</b><div class="onboarding-copy-group"><button id="hub-open-connect-modal" class="button primary" type="button">打开统一登录向导</button><button id="hub-platforms-refresh" class="button" type="button">刷新全部状态</button></div></div>
+          <p class="field-help">已保存的平台会话会在本机复用；会话过期或触发平台验证时，重新登录即可。</p>
+          <div id="hub-platforms-list" class="daily-platform-cards"></div>
+          <div id="hub-xhs-service-card" class="onboarding-section">
+            <div class="onboarding-section-head"><b>小红书本机采集服务</b><span id="hub-xhs-badge" class="onboarding-check-badge">检测中</span></div>
+            <p id="hub-xhs-detail" class="field-help">正在读取小红书本机服务状态…</p>
+            <div id="hub-xhs-progress-wrap" class="xhs-progress-wrap" hidden>
+              <div class="xhs-progress-track"><span id="hub-xhs-progress-bar" class="xhs-progress-bar"></span></div>
+              <small id="hub-xhs-progress-text" class="field-help"></small>
+            </div>
+            <div class="onboarding-copy-group">
+              <button id="hub-xhs-install" class="button primary" type="button">一键安装服务</button>
+              <button id="hub-xhs-start" class="button" type="button">启动服务</button>
+              <button id="hub-xhs-stop" class="button" type="button">停止服务</button>
+              <button id="hub-xhs-refresh" class="button" type="button">刷新状态</button>
+            </div>
+          </div>
+          <div class="onboarding-section">
+            <div class="onboarding-section-head"><b>让 Codex 帮你自动排查登录与环境</b><button id="hub-copy-codex-autologin" class="button primary" type="button">一键复制给 Codex 自动引导登录与环境配置</button></div>
+            <p class="field-help">复制后直接粘贴给 Codex 会话，即可自动调用本机工具诊断 Eagle、下载链路与各平台登录状态。</p>
+          </div>
+        </section>
+
+        <section class="settings-hub-pane" data-settings-pane="schedule" hidden>
+          <div class="onboarding-section-head"><b>每日自动巡检与系统任务健康</b><div class="onboarding-copy-group"><button id="hub-schedule-health-refresh" class="button" type="button">实时检查系统任务</button><button id="hub-goto-daily-schedule" class="button primary" type="button">前往画师日更调整定时</button></div></div>
+          <p id="hub-schedule-summary" class="field-help">正在读取定时配置与系统任务健康…</p>
+          <div id="hub-schedule-details" class="daily-health-details"></div>
+        </section>
+
+        <section class="settings-hub-pane" data-settings-pane="ai" hidden>
+          <div class="onboarding-section-head"><b>模型 API 与本机 Codex 连接</b><button id="ai-settings-button" class="button" type="button">定位到侧栏完整设置</button></div>
+          <p id="hub-ai-status-text" class="field-help">检查模型连接状态…</p>
+          <div class="settings-fields">
+            <label class="field-label" for="hub-api-base-url">接口地址</label><input id="hub-api-base-url" type="text" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off">
+            <label class="field-label" for="hub-api-key">API key</label><input id="hub-api-key" type="password" placeholder="留空沿用现有密钥" autocomplete="new-password" spellcheck="false">
+            <label class="field-label" for="hub-api-model">模型名称</label><input id="hub-api-model" type="text" placeholder="例如支持视觉输入的模型名称" autocomplete="off" spellcheck="false">
+            <label class="field-label" for="hub-api-format">接口格式</label><select id="hub-api-format"><option value="chat_completions">Chat Completions</option><option value="responses">Responses</option></select>
+            <div class="settings-actions"><button id="hub-save-api-settings" class="button primary" type="button">保存配置</button><button id="hub-test-api-settings" class="button" type="button">测试连接</button></div>
+            <p id="hub-api-message" class="settings-message" role="status" hidden></p>
+          </div>
+        </section>
+
+        <section class="settings-hub-pane" data-settings-pane="codex" hidden>
+          <div class="onboarding-section-head"><b>Codex 自动引导与 MCP 接入</b><button id="hub-codex-autologin-2" class="button primary" type="button">一键复制给 Codex 自动引导登录与环境配置</button></div>
+          <p class="field-help">接入 MCP 后，Codex 可直接读取状态、协助登录与发起采集。</p>
+          <div class="onboarding-section">
+            <div class="onboarding-section-head"><b>注册本机 MCP 命令</b><button id="hub-copy-codex-mcp" class="button" type="button">复制 MCP 命令</button></div>
+            <code id="hub-codex-mcp-cmd" class="onboarding-code">正在生成当前电脑的 Codex 接入命令…</code>
+          </div>
+          <details class="extra-options">
+            <summary>新电脑极速安装命令（Windows / macOS）</summary>
+            <div class="onboarding-copy-group"><button id="hub-copy-win-fast" class="button" type="button">复制 Windows</button><button id="hub-copy-mac-fast" class="button" type="button">复制 macOS</button></div>
+            <code id="hub-win-fast-cmd" class="onboarding-code">irm https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.ps1 | iex</code>
+            <code id="hub-mac-fast-cmd" class="onboarding-code">curl -fsSL https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.sh | bash</code>
+          </details>
+        </section>
+
+        <section class="settings-hub-pane" data-settings-pane="preflight" hidden>
+          <div class="onboarding-section-head"><b>下载链路与网络预检</b><button id="hub-preflight-run" class="button primary" type="button">立即运行预检</button></div>
+          <p id="hub-preflight-summary" class="field-help">点击「立即运行预检」检测当前网络、代理 Fake-IP 与各平台图片 CDN 可达性（只读，不下载图片）。</p>
+          <div id="hub-preflight-hosts" class="daily-preflight-hosts"></div>
+        </section>
+
+        <section class="settings-hub-pane" data-settings-pane="evolution" hidden>
+          <div class="onboarding-section-head"><b>高级自进化观测</b></div>
+          <div id="hub-evo-empty-gate" class="daily-empty">
+            <p>尚未完成首轮有效入库。先在「画师日更」成功收集并入库第一批参考图后，此处会自动解锁平台产出遥测与种子权重调控。</p>
+            <div class="onboarding-actions"><button id="hub-evo-goto-daily" class="button primary" type="button">前往画师日更开始首轮收图</button></div>
+          </div>
+          <div id="hub-evo-content" hidden>
+            <p id="hub-evo-summary" class="field-help"></p>
+            <div class="evo-actions">
+              <button id="hub-evo-record" class="button" type="button">记录习惯并生成建议</button>
+              <button id="hub-evo-apply" class="button primary" type="button">安全自动调优</button>
+            </div>
+            <div id="hub-evo-platforms" class="evo-platforms"></div>
+          </div>
+        </section>
+
+        <section class="settings-hub-pane" data-settings-pane="about" hidden>
+          <div class="onboarding-section-head"><b>Visual Reference Hub · 参考图工作台</b><span id="hub-about-version" class="onboarding-check-badge">本地版</span></div>
+          <p class="field-help">面向视觉设计师与插画师的本地参考图采集与 Eagle 协同工作台。所有密钥与平台会话仅保存在本机。</p>
+          <div class="onboarding-section">
+            <div class="onboarding-section-head"><b>喜欢这个项目？欢迎到 GitHub 支持</b></div>
+            <p class="field-help">点击下方按钮将在新标签页打开 GitHub 仓库主页，由你自主决定是否点 Star 收藏。</p>
+            <div class="onboarding-copy-group">
+              <a id="about-github-star-link" class="button button-primary" href="https://github.com/XwenQing/visual-reference-hub" target="_blank" rel="noopener noreferrer">★ 前往 GitHub 点 Star 收藏项目 ↗</a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="platform-connect-dialog" class="platform-connect-dialog" aria-labelledby="platform-connect-title">
+    <div class="onboarding-head">
+      <div><span class="onboarding-eyebrow">UNIFIED PLATFORM CONNECTION</span><h2 id="platform-connect-title">平台登录与本机服务连接</h2></div>
+      <button id="close-platform-connect" class="icon-button" type="button" aria-label="关闭平台连接">×</button>
+    </div>
+    <div class="onboarding-body">
+      <div class="connect-platform-tabs" role="tablist" aria-label="选择要连接的平台">
+        <button type="button" class="daily-chip active" data-connect-platform="pixiv" aria-pressed="true">Pixiv</button>
+        <button type="button" class="daily-chip" data-connect-platform="weibo" aria-pressed="false">微博</button>
+        <button type="button" class="daily-chip" data-connect-platform="xiaohongshu" aria-pressed="false">小红书</button>
+      </div>
+
+      <section class="connect-pane" data-connect-pane="pixiv">
+        <div class="onboarding-section-head"><b>Pixiv 账号连接</b><span id="connect-pixiv-state" class="onboarding-check-badge">待登录</span></div>
+        <p id="connect-pixiv-help" class="field-help">通过专用浏览器完成登录并保存会话；会话过期或触发验证时重新登录即可。</p>
+        <div class="onboarding-copy-group">
+          <button id="connect-pixiv-start" class="button primary" type="button">打开专用浏览器登录</button>
+          <button id="connect-pixiv-check" class="button" type="button">立即确认登录状态</button>
+          <button id="connect-pixiv-logout" class="text-button" type="button" hidden>退出账号</button>
+        </div>
+        <details class="extra-options">
+          <summary>高级备用：手动导入 Cookies 文件</summary>
+          <div class="daily-actions"><input id="connect-pixiv-cookie-path" type="text" placeholder="输入已导出的 Netscape cookies.txt 完整路径"><button id="connect-pixiv-cookie-save" class="button" type="button">保存会话</button></div>
+        </details>
+      </section>
+
+      <section class="connect-pane" data-connect-pane="weibo" hidden>
+        <div class="onboarding-section-head"><b>微博扫码连接</b><span id="connect-weibo-state" class="onboarding-check-badge">待登录</span></div>
+        <p id="connect-weibo-help" class="field-help">使用手机微博 App 扫码登录并保存会话；会话过期或触发验证时重新扫码即可。</p>
+        <div id="connect-weibo-qr-wrap" class="daily-auth-qr-wrap" hidden><img id="connect-weibo-qr-img" alt="微博登录二维码"></div>
+        <div class="onboarding-copy-group">
+          <button id="connect-weibo-start" class="button primary" type="button">获取 / 刷新二维码</button>
+          <button id="connect-weibo-check" class="button" type="button">我已完成扫码</button>
+          <button id="connect-weibo-logout" class="text-button" type="button" hidden>退出账号</button>
+        </div>
+        <details class="extra-options">
+          <summary>高级备用：手动导入 Cookies 文件</summary>
+          <div class="daily-actions"><input id="connect-weibo-cookie-path" type="text" placeholder="输入已导出的 Netscape cookies.txt 完整路径"><button id="connect-weibo-cookie-save" class="button" type="button">保存会话</button></div>
+        </details>
+      </section>
+
+      <section class="connect-pane" data-connect-pane="xiaohongshu" hidden>
+        <div class="onboarding-section-head"><b>小红书本机采集服务</b><span id="connect-xhs-state" class="onboarding-check-badge">检测中</span></div>
+        <p id="connect-xhs-help" class="field-help">小红书通过本机轻量采集服务运行，可在此一键安装、启动与检测登录状态。</p>
+        <div id="connect-xhs-progress-wrap" class="xhs-progress-wrap" hidden>
+          <div class="xhs-progress-track"><span id="connect-xhs-progress-bar" class="xhs-progress-bar"></span></div>
+          <small id="connect-xhs-progress-text" class="field-help"></small>
+        </div>
+        <div class="onboarding-copy-group">
+          <button id="connect-xhs-install" class="button primary" type="button">一键安装采集服务</button>
+          <button id="connect-xhs-start" class="button" type="button">启动服务</button>
+          <button id="connect-xhs-stop" class="button" type="button">停止服务</button>
+          <button id="connect-xhs-refresh" class="button" type="button">刷新检测</button>
+        </div>
+        <details class="extra-options">
+          <summary>高级：服务技术状态</summary>
+          <p id="connect-xhs-tech" class="field-help">正在读取服务信息…</p>
+        </details>
+      </section>
+
+      <div class="onboarding-actions">
+        <button id="connect-copy-codex-autologin" class="button" type="button">一键复制给 Codex 自动引导登录与环境配置</button>
+        <button id="connect-done" class="button button-primary" type="button">完成</button>
       </div>
     </div>
   </dialog>

@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -27,7 +27,7 @@ from art_collector.evolution_engine import EvolutionEngine
 from art_collector.service import Application
 from art_collector.downloader import diagnose_download, MEDIA_HOSTS, _resolve_addresses, _TUN_FAKE_IP, is_tun_fake_ip
 from art_collector.scheduler import schedule, LABEL
-from art_collector import platform_auth
+from art_collector import platform_auth, xhs_service
 from art_collector.storage import FileLock, atomic_json
 from art_collector.config import DEFAULT_AUTO_RUN, now
 from art_collector.service import AlreadyRunningError, RunCancelled, new_run_id
@@ -224,6 +224,38 @@ def _auth_action(action, platform=None):
             return _public(action(app.config))
         except Exception:
             raise HTTPException(400, '登录操作未完成，请检查专用 Chrome 或有效的 Cookies 文件后重试。') from None
+
+
+@router.get('/capabilities')
+def capabilities(request: Request):
+    return _public({'version': request.app.version, 'repo_url': platform_auth.REPO_URL,
+        'platforms': platform_auth.PLATFORM_CAPABILITIES,
+        'codex_auto_login_prompt': platform_auth.CODEX_AUTO_LOGIN_PROMPT,
+        'fast_install_commands': platform_auth.FAST_INSTALL_COMMANDS})
+
+
+@router.get('/xhs/service')
+def xhs_service_status():
+    with _application() as app:
+        return _public(xhs_service.get_status(app.config))
+
+
+@router.post('/xhs/service/install', status_code=202)
+def xhs_service_install():
+    with _application() as app:
+        return _public(xhs_service.start_install(app.config))
+
+
+@router.post('/xhs/service/start')
+def xhs_service_start():
+    with _application() as app:
+        return _public(xhs_service.start_service(app.config))
+
+
+@router.post('/xhs/service/stop')
+def xhs_service_stop():
+    with _application() as app:
+        return _public(xhs_service.stop_service(app.config))
 
 
 @router.get('/auth/status')
