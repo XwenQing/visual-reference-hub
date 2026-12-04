@@ -625,9 +625,13 @@ class Application:
         eagle_counts = {}
         if self.eagle.healthcheck().get("online"):
             try:
-                raw_counts = self.eagle.counts()
                 mapping_path = self.config.data_dir / "eagle_mapping.json"
                 mapping = json.loads(mapping_path.read_text(encoding="utf-8"))["folders"] if mapping_path.exists() else {}
+                daily_fids = [mapping.get(folder["code"], folder["id"]) for folder in self.config.folders["folders"]]
+                try:
+                    raw_counts = self.eagle.counts(daily_fids)
+                except TypeError:
+                    raw_counts = self.eagle.counts()
                 for folder in self.config.folders["folders"]:
                     fid = mapping.get(folder["code"], folder["id"])
                     eagle_counts[folder["code"]] = {

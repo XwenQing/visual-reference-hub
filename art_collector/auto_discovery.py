@@ -1134,16 +1134,23 @@ def discover_from_sources(
     if strategy not in {"balanced", "priority_fill"}:
         raise ValueError("Unknown discovery strategy")
     available = max(0, budget - len(inbox_entries))
+    max_per_author = 3
+    per_term_cap = max(1, int(budget * 0.20)) if not custom_query else budget
     query_plan = {}
+    query_pos = {}
+    author_counts = {p: {} for p in selected}
+    term_counts = {p: {} for p in selected}
+    diversity_stats = {"per_term_cap": per_term_cap, "max_per_author": max_per_author,
+                       "term_capped": 0, "author_capped": 0, "by_platform": {p: {"term_capped": 0, "author_capped": 0} for p in selected}}
     for platform in selected:
         if custom_query:
             query_plan[platform] = [(None, custom_query)]
         else:
             seeds = _select_seeds(config, platform, cursor, overrides)
-            query_plan[platform] = [(s, s["term"]) for s in seeds[:3]]
+            query_plan[platform] = [(s, s["term"]) for s in seeds]
+        query_pos[platform] = 0
 
-    def discover(platform, needed):
-        queries = query_plan[platform]
+    def _discover_raw(platform, queries, needed):
         if platform == "artstation":
             return _discover_artstation(queries, needed, known_ids, known_urls, breaker, client=clients.get("artstation"))
         if platform == "x_twitter":
@@ -1155,6 +1162,67 @@ def discover_from_sources(
         if platform == "weibo":
             return _discover_weibo(queries, needed, known_ids, known_urls, breaker, client=clients.get("weibo"), config=config, cancel_event=cancel_event, deadline=deadline)
         return _discover_pinterest(queries, needed, known_ids, known_urls, client=clients.get("pinterest"), config=config)
+
+    def discover(platform, needed):
+        if custom_query:
+            return _discover_raw(platform, query_plan[platform], needed)
+        pool = query_plan[platform]
+        if not pool or needed <= 0:
+            return [], _platform_status(platform, status="empty", found=0, note=f"{PLATFORM_LABELS_ZH.get(platform, platform)} 无可用种子词"), {}
+        collected, collected_meta = [], {}
+        last_info = None
+        any_ok = False
+        cap_for_term = per_term_cap if len(pool) > 1 else budget
+        while len(collected) < needed and query_pos[platform] < len(pool):
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            seed, term = pool[query_pos[platform]]
+            query_pos[platform] += 1
+            used_term = term_counts[platform].get(term, 0)
+            term_room = cap_for_term - used_term
+            if term_room <= 0:
+                continue
+            want = min(needed - len(collected), term_room)
+            fetch_limit = min(budget, max(want * 3, want + max_per_author))
+            found, info, meta = _discover_raw(platform, [(seed, term)], fetch_limit)
+            last_info = info
+            if info.get("status") in {"ok", "empty"}:
+                any_ok = True
+            if info.get("status") in {"skipped", "halted"} and not found:
+                if not collected:
+                    return [], info, {}
+                break
+            for entry in found:
+                if len(collected) >= needed:
+                    break
+                if term_counts[platform].get(term, 0) >= cap_for_term:
+                    diversity_stats["term_capped"] += 1
+                    diversity_stats["by_platform"][platform]["term_capped"] += 1
+                    continue
+                author_key = str(entry.get("author") or "").strip().lower()
+                if author_key and author_key not in {"unknown", "未知", "anonymous"}:
+                    if author_counts[platform].get(author_key, 0) >= max_per_author:
+                        diversity_stats["author_capped"] += 1
+                        diversity_stats["by_platform"][platform]["author_capped"] += 1
+                        continue
+                    author_counts[platform][author_key] = author_counts[platform].get(author_key, 0) + 1
+                term_counts[platform][term] = term_counts[platform].get(term, 0) + 1
+                collected.append(entry)
+                cid = entry.get("candidate_id") or _candidate_fingerprint(entry.get("platform", platform), entry.get("source_url", ""), entry.get("image_url", ""))
+                if cid in meta:
+                    collected_meta[cid] = meta[cid]
+        if collected:
+            final_info = dict(last_info or _platform_status(platform, status="ok"))
+            final_info["status"] = "ok"
+            final_info["found"] = len(collected)
+            return collected, final_info, collected_meta
+        if last_info is not None:
+            if any_ok and last_info.get("status") not in {"skipped", "halted"}:
+                last_info = dict(last_info, status="empty", found=0)
+            return [], last_info, {}
+        return [], _platform_status(platform, status="empty", found=0, note=f"{PLATFORM_LABELS_ZH.get(platform, platform)} 种子词已轮询完毕"), {}
 
     entries_by_platform = {p: [] for p in selected}
     infos_by_platform = {}
@@ -1245,8 +1313,14 @@ def discover_from_sources(
     all_entries = [entry for entry in all_entries if entry is not None][:budget]
     kept_by_platform = {platform: sum(entry.get('platform') == platform for entry in all_entries) for platform in selected}
     for row in platform_statuses[:len(selected)]:
-        row['quota'] = quotas.get(row['platform'], 0)
-        row['found'] = kept_by_platform.get(row['platform'], 0)
+        p = row['platform']
+        row['quota'] = quotas.get(p, 0)
+        row['found'] = kept_by_platform.get(p, 0)
+        p_caps = diversity_stats["by_platform"].get(p, {})
+        if not custom_query and (p_caps.get("term_capped") or p_caps.get("author_capped")) and len(all_entries) < available:
+            cap_note = f"（已按单词≤20%与同作者≤{max_per_author}张过滤，缺额保留）"
+            if cap_note not in str(row.get('note') or ''):
+                row['note'] = (str(row.get('note') or '') + cap_note).strip()
         if row['attempted']:
             row['attempt_state'] = ('skipped_unavailable' if row['status'] == 'skipped' else
                                     'attempted_ok' if row['status'] == 'ok' and row['found'] else
@@ -1264,6 +1338,7 @@ def discover_from_sources(
         "candidate_budget": budget,
         "strategy": strategy,
         "allocation": quotas,
+        "diversity_caps": diversity_stats,
         "deduped_known": known_ids.hits + known_urls.hits,
     }
 

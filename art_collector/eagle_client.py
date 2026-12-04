@@ -130,28 +130,55 @@ class EagleClient:
                 results.append(res)
         return results
 
-    def counts(self):
-        return {f["id"]: int(f.get("imageCount", 0)) for f in flatten_folders(self.list_folders())}
+    @staticmethod
+    def _unique_item_count(items):
+        ids = {item.get("id") for item in items if isinstance(item, dict) and item.get("id")}
+        return len(ids) if ids or not items else len(items)
+
+    def counts(self, folder_ids=None):
+        folders = flatten_folders(self.list_folders())
+        by_id = {f["id"]: f for f in folders if isinstance(f, dict) and f.get("id")}
+        targets = list(dict.fromkeys(f for f in (folder_ids or []) if f)) if folder_ids is not None else list(by_id)
+        result = {}
+        missing = []
+        for fid in targets:
+            meta = by_id.get(fid)
+            if meta is not None and meta.get("imageCount") is not None:
+                result[fid] = int(meta["imageCount"])
+            else:
+                missing.append(fid)
+        for fid in missing:
+            try:
+                result[fid] = self._unique_item_count(self.list_items([fid]))
+            except EagleError:
+                result[fid] = 0
+        return result
 
     def verify_import_counts(self, before, expected, queue_ids=None, expected_metadata=None):
         deadline = time.monotonic() + self.verify_timeout
         while True:
-            after = self.counts()
-            actual = {f: after.get(f, 0) - before.get(f, 0) for f in expected}
-            details = ["%s: expected %+d, actual %+d" % (f, n, actual[f]) for f, n in expected.items() if n != actual[f]]
-            ids, found = [], set()
+            folders_meta = {f["id"]: f for f in flatten_folders(self.list_folders()) if isinstance(f, dict) and f.get("id")}
+            after = {}
+            ids, found, item_details = [], set(), []
             for folder in expected:
                 items = self.list_items([folder])
+                meta = folders_meta.get(folder)
+                if meta is not None and meta.get("imageCount") is not None:
+                    after[folder] = int(meta["imageCount"])
+                else:
+                    after[folder] = self._unique_item_count(items)
                 for item in items:
                     for queue_id in queue_ids or []:
                         if "ac_queue:" + queue_id in item.get("tags", []):
                             if queue_id in found:
-                                details.append("Multiple items share queue marker " + queue_id)
+                                item_details.append("Multiple items share queue marker " + queue_id)
                             found.add(queue_id)
                             ids.append(item["id"])
                             metadata = (expected_metadata or {}).get(queue_id)
                             if metadata and not item_matches_queue(item, metadata):
-                                details.append("Imported metadata mismatch for " + queue_id)
+                                item_details.append("Imported metadata mismatch for " + queue_id)
+            actual = {f: after.get(f, 0) - before.get(f, 0) for f in expected}
+            details = ["%s: expected %+d, actual %+d" % (f, n, actual[f]) for f, n in expected.items() if n != actual[f]] + item_details
             for q in queue_ids or []:
                 if q not in found:
                     details.append("Missing imported queue item " + q)

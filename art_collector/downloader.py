@@ -16,13 +16,22 @@ from .collectors.base import PlatformCircuitBreaker
 
 RESAMPLE = getattr(Image, "Resampling", Image).LANCZOS
 REFERERS = {"pixiv": "https://www.pixiv.net/", "weibo": "https://weibo.com/"}
-_TUN_FAKE_IP = ipaddress.ip_network("198.18.0.0/15")
+_TUN_FAKE_IP_NETWORKS = (
+    ipaddress.ip_network("198.18.0.0/15"),  # RFC 2544 IPv4 benchmarking (TUN Fake-IP)
+    ipaddress.ip_network("2001:2::/48"),    # RFC 5180 IPv6 benchmarking (TUN Fake-IP)
+)
+_TUN_FAKE_IP = _TUN_FAKE_IP_NETWORKS[0]
 _LOCAL_SUFFIXES = ("localhost", "local", "internal")
 _NON_PUBLIC_SUFFIXES = {"test", "example", "invalid", "onion", "home", "lan", "corp", "intranet", "arpa"}
 _DNS_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="media-preflight-dns")
-MEDIA_HOSTS = {"pixiv": ("i.pximg.net", "pximg.net"), "artstation": ("cdna.artstation.com", "cdnb.artstation.com"),
-               "weibo": ("wx1.sinaimg.cn",), "x_twitter": ("pbs.twimg.com",),
-               "pinterest": ("i.pinimg.com",), "xiaohongshu": ("sns-webpic-qc.xhscdn.com",)}
+MEDIA_HOSTS = {"pixiv": ("i.pximg.net", "pximg.net"), "artstation": ("artstation.com",),
+               "weibo": ("sinaimg.cn",), "x_twitter": ("pbs.twimg.com",),
+               "pinterest": ("pinimg.com",), "xiaohongshu": ("xhscdn.com",)}
+
+
+def is_tun_fake_ip(addr) -> bool:
+    """Return True only for RFC 2544 IPv4 or RFC 5180 IPv6 TUN Fake-IP addresses."""
+    return any(addr in network for network in _TUN_FAKE_IP_NETWORKS)
 
 
 class MediaSecurityError(ValueError):
@@ -127,13 +136,13 @@ def _validate_media_url(url: str, resolve_dns: bool = True, *, resolver=None, me
                 addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
             except (ValueError, IndexError, TypeError):
                 raise MediaSecurityError("dns_unresolvable", "媒体主机无法解析") from None
-        has_fake_ip = any(addr in _TUN_FAKE_IP for addr in addresses)
+        has_fake_ip = any(is_tun_fake_ip(addr) for addr in addresses)
         if has_fake_ip:
             domains = MEDIA_HOSTS.get(platform, ())
             host_allowed = any(host == domain or host.endswith("." + domain) for domain in domains)
             policy = fake_ip_policy or os.environ.get("REFERENCE_HUB_FAKE_IP_POLICY", "allowlist").strip().lower()
             if (not _public_fqdn_for_tun(host) or not host_allowed or policy != "allowlist"
-                    or any(addr not in _TUN_FAKE_IP for addr in addresses)):
+                    or any(not is_tun_fake_ip(addr) for addr in addresses)):
                 raise MediaSecurityError("download_fake_ip_blocked", "媒体地址解析到不允许的 Fake-IP 段")
             if metadata is not None:
                 metadata["dns_mode"] = "tun_fake_ip"

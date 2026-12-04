@@ -25,7 +25,7 @@ from art_collector.config import Config
 from art_collector.eagle_client import EagleError, flatten_folders
 from art_collector.evolution_engine import EvolutionEngine
 from art_collector.service import Application
-from art_collector.downloader import diagnose_download, MEDIA_HOSTS, _resolve_addresses, _TUN_FAKE_IP
+from art_collector.downloader import diagnose_download, MEDIA_HOSTS, _resolve_addresses, _TUN_FAKE_IP, is_tun_fake_ip
 from art_collector.scheduler import schedule, LABEL
 from art_collector import platform_auth
 from art_collector.storage import FileLock, atomic_json
@@ -268,7 +268,7 @@ def _download_preflight_locked(body):
         try:
             answers = future.result(timeout=4.5)
             addresses = [ipaddress.ip_address(item[4][0].split('%', 1)[0]) for item in answers]
-            fake = [addr in _TUN_FAKE_IP for addr in addresses]
+            fake = [is_tun_fake_ip(addr) for addr in addresses]
             if fake and all(fake):
                 row.update(resolved_class='fake_ip', verdict='ok_fake_ip_allowlisted', error_code=None)
             elif any(not addr.is_global for addr in addresses):
@@ -276,7 +276,7 @@ def _download_preflight_locked(body):
                     klass = 'loopback'
                 elif any(addr.is_link_local for addr in addresses):
                     klass = 'link_local'
-                elif any(addr.is_global for addr in addresses):
+                elif any(addr.is_global for addr in addresses) or any(fake):
                     klass = 'mixed'
                 else:
                     klass = 'private'
@@ -518,8 +518,12 @@ def status():
         eagle_folder_counts = {'total': 0, 'folders': []}
         if health.get('online'):
             try:
-                counts = app.eagle.counts()
                 mapping = (_read(config.data_dir / 'eagle_mapping.json', {}) or {}).get('folders', {})
+                daily_fids = [mapping.get(folder['code'], folder['id']) for folder in config.folders['folders']]
+                try:
+                    counts = app.eagle.counts(daily_fids)
+                except TypeError:
+                    counts = app.eagle.counts()
                 for folder in config.folders['folders']:
                     fid = mapping.get(folder['code'], folder['id'])
                     cnt = int(counts.get(fid, 0))

@@ -332,7 +332,7 @@ for (const [view, button] of [['collections', 'view-collections'], ['visual', 'v
   assert.equal($('visual-search-panel').hidden, view !== 'visual');
 }
 '''
-    result = subprocess.run([node, '-e', script], capture_output=True, text=True)
+    result = subprocess.run([node], input=script, capture_output=True, text=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
 
@@ -473,7 +473,7 @@ async function api(path, options) {
   runs = []; await loadDaily(); assert.match($('daily-runs').textContent, /还没有收图记录/);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
-    result = subprocess.run([node, '-e', script], capture_output=True, text=True)
+    result = subprocess.run([node], input=script, capture_output=True, text=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
 
@@ -676,7 +676,7 @@ async function api(path, options) {
   global.setTimeout = origSetTimeout;
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
-    result = subprocess.run([node, '-e', script], capture_output=True, text=True)
+    result = subprocess.run([node], input=script, capture_output=True, text=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
 

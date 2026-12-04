@@ -185,7 +185,7 @@ def test_frontend_weibo_option_and_url_classification():
     script += '\n'.join(functions)
     script += "\nfor (const url of ['https://weibo.com/123/AbC', 'https://m.weibo.cn/status/123', 'https://weibo.cn/123/AbC']) assert.equal(classifySourceUrl(url), 'weibo');"
     script += "\nassert.equal(classifySourceUrl('https://weibo.com.evil.test/123/AbC'), '');"
-    result = subprocess.run(['node', '-e', script], capture_output=True, text=True)
+    result = subprocess.run(['node'], input=script, capture_output=True, text=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
 

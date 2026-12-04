@@ -384,7 +384,7 @@ def test_onboarding_schema_is_local_only_and_redacts_all_details(isolated, monke
         assert response.status_code == 200
         assert client.get('/api/onboarding/status', headers={'host': 'evil.example'}).status_code == 403
     body = response.json()
-    assert body['version'] == '0.19.1'
+    assert body['version'] == '0.19.2'
     assert body['os'] == {'darwin': 'macos', 'win32': 'windows', 'linux': 'linux'}[target]
     assert body['root_dir'] == str(ROOT) and body['python_executable'] == sys.executable
     assert body['mcp_entry'] == str(ROOT / 'reference_mcp.py')
@@ -445,7 +445,7 @@ def test_setup_skip_flags_and_skill_copy_are_idempotent(isolated, monkeypatch):
 
 
 def test_setup_cli_subprocess_dry_run_json(tmp_path):
-    env = dict(os.environ, HOME=str(tmp_path), ART_COLLECTOR_DATA_DIR=str(tmp_path / 'state'))
+    env = dict(os.environ, HOME=str(tmp_path), ART_COLLECTOR_DATA_DIR=str(tmp_path / 'state'), PYTHONUTF8='1')
     result = subprocess.run([sys.executable, str(ROOT / 'scripts/setup_codex.py'), '--dry-run', '--json'],
                             capture_output=True, text=True, env=env, check=True)
     assert json.loads(result.stdout)['dry_run'] is True

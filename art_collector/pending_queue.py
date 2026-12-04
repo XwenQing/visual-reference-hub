@@ -86,8 +86,11 @@ class PendingQueue:
                     fresh.append(entry)
             if not fresh:
                 return {"status": "completed", "replayed_queue_ids": recovered, "recovered_by_marker": recovered}
-            before = self.client.counts()
             expected = dict(Counter(e["folder_id"] for e in fresh))
+            try:
+                before = self.client.counts(list(expected))
+            except TypeError:
+                before = self.client.counts()
             for entry in fresh:
                 entry["status"] = "replayed_imported"
                 entry["retry_count"] += 1
