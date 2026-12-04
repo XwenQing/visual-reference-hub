@@ -30,14 +30,22 @@
     },
     "schedule_slot": {
       "type": "string",
-      "enum": ["09:00_CST", "21:00_CST", "manual", "replay_only"]
+      "enum": [
+        "09:00_CST",
+        "21:00_CST",
+        "manual",
+        "replay_only"
+      ]
     },
     "started_at": {
       "type": "string",
       "format": "date-time"
     },
     "finished_at": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "format": "date-time"
     },
     "status": {
@@ -61,33 +69,65 @@
         "root_folder_id"
       ],
       "properties": {
-        "timezone": { "type": "string", "const": "Asia/Shanghai" },
-        "mac_online": { "type": "boolean" },
+        "timezone": {
+          "type": "string",
+          "const": "Asia/Shanghai"
+        },
+        "mac_online": {
+          "type": "boolean"
+        },
         "eagle_api_url": {
           "type": "string",
           "pattern": "^http://(localhost|127\\.0\\.0\\.1):41595$"
         },
-        "eagle_online": { "type": "boolean" },
-        "eagle_version": { "type": ["string", "null"] },
-        "root_folder_id": { "type": "string", "const": "MX1GYT94L9TL4" }
+        "eagle_online": {
+          "type": "boolean"
+        },
+        "eagle_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "root_folder_id": {
+          "type": "string",
+          "const": "MX1GYT94L9TL4"
+        }
       }
     },
     "compliance_status": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["captcha_or_ban_detected", "halted_platforms", "policy_assertions"],
+      "required": [
+        "captcha_or_ban_detected",
+        "halted_platforms",
+        "policy_assertions"
+      ],
       "properties": {
-        "captcha_or_ban_detected": { "type": "boolean" },
+        "captcha_or_ban_detected": {
+          "type": "boolean"
+        },
         "halted_platforms": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["platform", "reason", "detected_at"],
+            "required": [
+              "platform",
+              "reason",
+              "detected_at"
+            ],
             "properties": {
-              "platform": { "type": "string" },
-              "reason": { "type": "string" },
-              "detected_at": { "type": "string", "format": "date-time" }
+              "platform": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "detected_at": {
+                "type": "string",
+                "format": "date-time"
+              }
             }
           }
         },
@@ -101,17 +141,31 @@
             "no_eagle_add_from_url"
           ],
           "properties": {
-            "no_cookie_scraping": { "type": "boolean", "const": true },
-            "no_private_api": { "type": "boolean", "const": true },
-            "no_proxy": { "type": "boolean", "const": true },
-            "no_eagle_add_from_url": { "type": "boolean", "const": true }
+            "no_cookie_scraping": {
+              "type": "boolean",
+              "const": true
+            },
+            "no_private_api": {
+              "type": "boolean",
+              "const": true
+            },
+            "no_proxy": {
+              "type": "boolean",
+              "const": true
+            },
+            "no_eagle_add_from_url": {
+              "type": "boolean",
+              "const": true
+            }
           }
         }
       }
     },
     "platform_stats": {
       "type": "object",
-      "additionalProperties": { "$ref": "#/$defs/PlatformCounter" }
+      "additionalProperties": {
+        "$ref": "#/$defs/PlatformCounter"
+      }
     },
     "totals": {
       "type": "object",
@@ -130,36 +184,82 @@
         "replayed_from_pending"
       ],
       "properties": {
-        "discovered": { "type": "integer", "minimum": 0 },
-        "downloaded": { "type": "integer", "minimum": 0 },
-        "full_res_inspected": { "type": "integer", "minimum": 0 },
-        "passed": { "type": "integer", "minimum": 0 },
-        "rejected": { "type": "integer", "minimum": 0 },
-        "variant_collapsed": { "type": "integer", "minimum": 0 },
-        "duplicate_urls_kept": { "type": "integer", "minimum": 0 },
-        "imported": { "type": "integer", "minimum": 0 },
-        "queued_pending": { "type": "integer", "minimum": 0 },
-        "errors": { "type": "integer", "minimum": 0 },
-        "replayed_from_pending": { "type": "integer", "minimum": 0 }
+        "discovered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "downloaded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "full_res_inspected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "variant_collapsed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duplicate_urls_kept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "imported": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "queued_pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replayed_from_pending": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "items": {
       "type": "array",
-      "items": { "$ref": "#/$defs/ManifestItem" }
+      "items": {
+        "$ref": "#/$defs/ManifestItem"
+      }
     },
     "pending_queue": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["pending_dir", "items_enqueued", "replayed_queue_ids"],
+      "required": [
+        "pending_dir",
+        "items_enqueued",
+        "replayed_queue_ids"
+      ],
       "properties": {
-        "pending_dir": { "type": "string", "minLength": 1 },
+        "pending_dir": {
+          "type": "string",
+          "minLength": 1
+        },
         "items_enqueued": {
           "type": "array",
-          "items": { "$ref": "#/$defs/PendingQueueEntry" }
+          "items": {
+            "$ref": "#/$defs/PendingQueueEntry"
+          }
         },
         "replayed_queue_ids": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -176,23 +276,171 @@
         "mismatch_details"
       ],
       "properties": {
-        "pre_import_counts_by_folder": { "$ref": "#/$defs/FolderCountMap" },
-        "expected_delta_by_folder": { "$ref": "#/$defs/FolderCountMap" },
-        "post_import_counts_by_folder": { "$ref": "#/$defs/FolderCountMap" },
-        "actual_delta_by_folder": { "$ref": "#/$defs/SignedFolderCountMap" },
+        "pre_import_counts_by_folder": {
+          "$ref": "#/$defs/FolderCountMap"
+        },
+        "expected_delta_by_folder": {
+          "$ref": "#/$defs/FolderCountMap"
+        },
+        "post_import_counts_by_folder": {
+          "$ref": "#/$defs/FolderCountMap"
+        },
+        "actual_delta_by_folder": {
+          "$ref": "#/$defs/SignedFolderCountMap"
+        },
         "verified_item_ids": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
-        "count_mismatch_detected": { "type": "boolean" },
+        "count_mismatch_detected": {
+          "type": "boolean"
+        },
         "mismatch_details": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
     "report_path": {
-      "type": ["string", "null"]
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "halted_compliance",
+        "import_verification_failed",
+        "cancelled",
+        "access_failed",
+        "download_failed",
+        "screening_failed",
+        "pending_import",
+        "partial_success",
+        "success",
+        "no_new_items"
+      ]
+    },
+    "no_new_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "all_known_duplicates",
+        "no_match",
+        "all_filtered_out",
+        null
+      ]
+    },
+    "funnel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "discovered",
+        "downloaded",
+        "inspected",
+        "passed",
+        "imported_verified",
+        "deduped_known",
+        "pending_import",
+        "replayed_from_pending"
+      ],
+      "properties": {
+        "discovered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "downloaded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inspected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "imported_verified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduped_known": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pending_import": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replayed_from_pending": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "platform_breakdown": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "structured_errors": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object"
+      }
+    },
+    "strategy": {
+      "type": "string",
+      "enum": [
+        "balanced",
+        "priority_fill"
+      ]
+    },
+    "candidate_budget": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "degraded": {
+      "type": "boolean"
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "platform_statuses": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "target_folder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "folder_id",
+        "folder_name"
+      ],
+      "properties": {
+        "folder_id": {
+          "type": "string"
+        },
+        "folder_name": {
+          "type": "string"
+        }
+      }
     }
   },
   "$defs": {
@@ -212,25 +460,67 @@
         "errors"
       ],
       "properties": {
-        "discovered": { "type": "integer", "minimum": 0 },
-        "downloaded": { "type": "integer", "minimum": 0 },
-        "full_res_inspected": { "type": "integer", "minimum": 0 },
-        "passed": { "type": "integer", "minimum": 0 },
-        "rejected": { "type": "integer", "minimum": 0 },
-        "variant_collapsed": { "type": "integer", "minimum": 0 },
-        "duplicate_urls_kept": { "type": "integer", "minimum": 0 },
-        "imported": { "type": "integer", "minimum": 0 },
-        "queued_pending": { "type": "integer", "minimum": 0 },
-        "errors": { "type": "integer", "minimum": 0 }
+        "discovered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "downloaded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "full_res_inspected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "variant_collapsed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duplicate_urls_kept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "imported": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "queued_pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "ManifestItem": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["candidate_id", "state", "source_url", "duplicate_url_detected"],
+      "required": [
+        "candidate_id",
+        "state",
+        "source_url",
+        "duplicate_url_detected"
+      ],
       "properties": {
-        "candidate_id": { "type": "string" },
-        "score_id": { "type": ["string", "null"] },
+        "candidate_id": {
+          "type": "string"
+        },
+        "score_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "state": {
           "type": "string",
           "enum": [
@@ -246,13 +536,42 @@
             "failed"
           ]
         },
-        "source_url": { "type": "string" },
-        "duplicate_url_detected": { "type": "boolean" },
-        "variant_group_id": { "type": ["string", "null"] },
-        "local_path": { "type": ["string", "null"] },
-        "target_folder_id": { "type": ["string", "null"] },
-        "eagle_item_id": { "type": ["string", "null"] },
-        "pending_queue_id": { "type": ["string", "null"] }
+        "source_url": {
+          "type": "string"
+        },
+        "duplicate_url_detected": {
+          "type": "boolean"
+        },
+        "variant_group_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "local_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_folder_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "eagle_item_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pending_queue_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       }
     },
     "PendingQueueEntry": {
@@ -273,37 +592,74 @@
         "status"
       ],
       "properties": {
-        "queue_id": { "type": "string", "pattern": "^pq_[a-z0-9_]+$" },
-        "candidate_id": { "type": "string" },
-        "score_id": { "type": "string" },
-        "local_path": { "type": "string", "minLength": 1 },
-        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "queue_id": {
+          "type": "string",
+          "pattern": "^pq_[a-z0-9_]+$"
+        },
+        "candidate_id": {
+          "type": "string"
+        },
+        "score_id": {
+          "type": "string"
+        },
+        "local_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
         "folder_id": {
           "type": "string",
           "minLength": 1
         },
         "tags": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         },
-        "annotation": { "type": "string" },
-        "name": { "type": "string" },
-        "source_url": { "type": "string" },
-        "queued_at": { "type": "string", "format": "date-time" },
-        "retry_count": { "type": "integer", "minimum": 0 },
+        "annotation": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source_url": {
+          "type": "string"
+        },
+        "queued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0
+        },
         "status": {
           "type": "string",
-          "enum": ["pending", "replayed_imported", "replayed_verified", "failed"]
+          "enum": [
+            "pending",
+            "replayed_imported",
+            "replayed_verified",
+            "failed"
+          ]
         }
       }
     },
     "FolderCountMap": {
       "type": "object",
-      "additionalProperties": { "type": "integer", "minimum": 0 }
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
     },
     "SignedFolderCountMap": {
       "type": "object",
-      "additionalProperties": { "type": "integer" }
+      "additionalProperties": {
+        "type": "integer"
+      }
     }
   }
 }

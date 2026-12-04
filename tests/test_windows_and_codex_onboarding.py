@@ -267,7 +267,7 @@ def test_schedule_preferences_survive_reload_and_drive_native_launchers(isolated
     reloaded = Config(isolated.root, isolated.data_dir)
     assert reloaded.auto_run == prefs
     assert reloaded.pipeline['schedule']['runs'] == ['08:10', '21:20']
-    artifact = Path(result['artifact_path']).read_text()
+    artifact = Path(result['artifact_path']).read_text(encoding='utf-16' if target == 'windows' else 'utf-8')
     if target == 'macos':
         arguments = plistlib.loads(artifact.encode())['ProgramArguments']
         assert arguments[arguments.index('--limit') + 1] == '83'
@@ -384,7 +384,7 @@ def test_onboarding_schema_is_local_only_and_redacts_all_details(isolated, monke
         assert response.status_code == 200
         assert client.get('/api/onboarding/status', headers={'host': 'evil.example'}).status_code == 403
     body = response.json()
-    assert body['version'] == '0.19.0'
+    assert body['version'] == '0.19.1'
     assert body['os'] == {'darwin': 'macos', 'win32': 'windows', 'linux': 'linux'}[target]
     assert body['root_dir'] == str(ROOT) and body['python_executable'] == sys.executable
     assert body['mcp_entry'] == str(ROOT / 'reference_mcp.py')

@@ -165,6 +165,21 @@ class Config:
     def runtime_schema(self, name, mapping=None):
         """Rebind baseline folder constants only for this machine's persisted mapping."""
         schema = copy.deepcopy(self.schemas[name])
+        if name == "candidate":
+            download = schema.get("properties", {}).get("download", {})
+            download.setdefault("properties", {}).update({
+                "dns_mode": {"type": "string", "enum": ["direct", "tun_fake_ip"]},
+                "proxy_configured": {"type": "boolean"},
+                "error": {"oneOf": [
+                    {"type": "string"}, {"type": "null"},
+                    {"type": "object", "additionalProperties": False,
+                     "required": ["error_code", "failed_stage", "user_message", "recoverable", "next_action", "run_id", "technical_detail"],
+                     "properties": {"error_code": {"type": "string"}, "failed_stage": {"type": "string"},
+                                    "user_message": {"type": "string"}, "recoverable": {"type": "boolean"},
+                                    "next_action": {"type": "string"}, "run_id": {"type": ["string", "null"]},
+                                    "technical_detail": {"type": "string"}}},
+                ]},
+            })
         if not mapping:
             path = self.data_dir / "eagle_mapping.json"
             mapping = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}

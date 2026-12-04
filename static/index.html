@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#1B1F26">
   <title>参考图工作台</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='0,0 25,0 32,7 32,32 0,32' fill='%2314171C'/%3E%3Cpath d='M7 13V7h6m6 0h6v6m0 6v6h-6m-6 0H7v-6' fill='none' stroke='%23ECD018' stroke-width='2.2'/%3E%3Crect x='13.5' y='13.5' width='5' height='5' fill='%23ECD018'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/style.css?v=0.19.0">
-  <script src="/static/app.js?v=0.19.0" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=0.19.1">
+  <script src="/static/app.js?v=0.19.1" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -138,7 +138,7 @@
         <p id="submit-note" class="submit-note">工作台实时显示结果，精选图片再存入 Eagle。</p>
         <div id="form-error" class="inline-error" role="alert" hidden></div>
       </form>
-      <div class="scope-note"><span class="scope-icon" aria-hidden="true">i</span><p>Behance 和 X 关键词搜图为实验支持，也可指定作品或公开帖子。暂未接入微博、ShotDeck 和新片场。某个来源失败时，其他来源继续搜集。</p></div>
+      <div class="scope-note"><span class="scope-icon" aria-hidden="true">i</span><p>Behance 和 X 关键词搜图为实验支持，也可指定作品或公开帖子；微博支持公开帖子链接与登录态采集。暂未接入 ShotDeck 和新片场。某个来源失败时，其他来源继续搜集。</p></div>
     </aside>
 
     <section class="library-panel" aria-labelledby="library-title">
@@ -163,58 +163,90 @@
         <div class="daily-cards">
           <section class="daily-card">
             <h3>1. 连接与每日自动收图</h3>
-            <div class="daily-connection-bar">
-              <div class="daily-connection-main">
-                <p id="daily-eagle" role="status">正在检查 Eagle 连接…</p>
-                <p id="daily-folders" class="field-help">正在检查分类目录…</p>
+            <div class="daily-zone daily-zone-a" data-zone="A">
+              <div class="daily-connection-bar">
+                <div class="daily-connection-main">
+                  <p id="daily-eagle" role="status">正在检查 Eagle 连接…</p>
+                  <p id="daily-folders" class="field-help">正在检查分类目录…</p>
+                </div>
+                <div class="daily-sync"><span id="daily-active-run-pill" class="daily-badge" hidden></span><p id="daily-pending">正在检查同步情况…</p><button id="daily-init" class="button primary" type="button" hidden>一键建好 00–07 分类目录</button><button id="daily-replay" class="button primary" type="button" hidden>一键补导</button></div>
               </div>
-              <div class="daily-sync"><p id="daily-pending">正在检查同步情况…</p><button id="daily-init" class="button primary" type="button" hidden>一键建好 00–07 分类目录</button><button id="daily-replay" class="button primary" type="button" hidden>一键补导</button></div>
+              <p id="daily-eagle-counts" class="field-help daily-counts-line"></p>
+              <p id="daily-global-meta" class="field-help daily-counts-line" hidden></p>
             </div>
-            <p id="daily-eagle-counts" class="field-help daily-counts-line"></p>
-            <div class="daily-auth-bar" aria-label="平台登录状态与一次登录保持">
-              <div class="daily-auth-pill"><span class="daily-auth-name">Pixiv</span><b id="daily-auth-pixiv-status">未登录</b><button id="daily-auth-pixiv-btn" class="button" type="button">登录并记住</button></div>
-              <div class="daily-auth-pill"><span class="daily-auth-name">微博</span><b id="daily-auth-weibo-status">未登录</b><button id="daily-auth-weibo-btn" class="button" type="button">手机扫码登录</button></div>
-              <div class="daily-auth-pill daily-auth-pill-xhs"><span class="daily-auth-name">小红书</span><b id="daily-auth-xhs-status">检查中…</b><button id="daily-auth-xhs-refresh" class="button" type="button">刷新检测</button></div>
-            </div>
-            <div id="daily-auth-box" class="daily-auth-box" hidden>
-              <div class="daily-auth-box-head"><b id="daily-auth-title">扫码或登录一次（后续免再登录）</b><button id="daily-auth-close" class="text-button" type="button">收起</button></div>
-              <p id="daily-auth-help" class="field-help"></p>
-              <div id="daily-auth-qr-wrap" class="daily-auth-qr-wrap" hidden><img id="daily-auth-qr-img" alt="平台登录二维码"></div>
-              <div class="daily-actions">
-                <button id="daily-auth-check" class="button primary" type="button">我已完成扫码 / 立即确认</button>
-                <button id="daily-auth-reopen" class="button" type="button">刷新二维码 / 打开登录窗</button>
-                <button id="daily-auth-logout" class="text-button" type="button" hidden>退出此账号</button>
+            <div class="daily-zone daily-zone-d" data-zone="D">
+              <div class="daily-zone-header">
+                <h4 class="daily-zone-head">平台连接状态与下载链路预检</h4>
+                <div class="daily-zone-actions">
+                  <span id="daily-platforms-checked-at" class="field-help"></span>
+                  <button id="daily-platforms-refresh" class="button" type="button">刷新平台状态</button>
+                  <button id="daily-preflight-run" class="button" type="button">运行下载链路预检</button>
+                </div>
               </div>
-              <details class="extra-options daily-auth-cookie-fallback"><summary>备用：导入已导出的 Cookies 文件</summary><div class="daily-actions"><input id="daily-auth-cookie-path" type="text" placeholder="输入 Netscape cookies.txt 完整路径"><button id="daily-auth-cookie-save" class="button" type="button">保存并记住</button></div></details>
+              <div class="daily-auth-bar" aria-label="需要登录或本机服务的平台">
+                <div class="daily-auth-pill"><span class="daily-auth-name">Pixiv</span><b id="daily-auth-pixiv-status">待登录</b><button id="daily-auth-pixiv-btn" class="button" type="button">登录并保存</button></div>
+                <div class="daily-auth-pill"><span class="daily-auth-name">微博</span><b id="daily-auth-weibo-status">待登录</b><button id="daily-auth-weibo-btn" class="button" type="button">手机扫码登录</button></div>
+                <div class="daily-auth-pill daily-auth-pill-xhs"><span class="daily-auth-name">小红书</span><b id="daily-auth-xhs-status">检查中…</b><button id="daily-auth-xhs-refresh" class="button" type="button">刷新检测</button></div>
+              </div>
+              <div id="daily-platform-cards" class="daily-platform-cards" aria-label="全部平台统一连接状态"></div>
+              <div id="daily-auth-box" class="daily-auth-box" hidden>
+                <div class="daily-auth-box-head"><b id="daily-auth-title">登录并保存会话（会话过期或验证受限时需重新登录）</b><button id="daily-auth-close" class="text-button" type="button">收起</button></div>
+                <p id="daily-auth-help" class="field-help"></p>
+                <div id="daily-auth-qr-wrap" class="daily-auth-qr-wrap" hidden><img id="daily-auth-qr-img" alt="平台登录二维码"></div>
+                <div class="daily-actions">
+                  <button id="daily-auth-check" class="button primary" type="button">我已完成扫码 / 立即确认</button>
+                  <button id="daily-auth-reopen" class="button" type="button">刷新二维码 / 打开登录窗</button>
+                  <button id="daily-auth-logout" class="text-button" type="button" hidden>退出此账号</button>
+                </div>
+                <details class="extra-options daily-auth-cookie-fallback"><summary>备用：导入已导出的 Cookies 文件</summary><div class="daily-actions"><input id="daily-auth-cookie-path" type="text" placeholder="输入 Netscape cookies.txt 完整路径"><button id="daily-auth-cookie-save" class="button" type="button">保存会话</button></div></details>
+              </div>
+              <div id="daily-preflight-box" class="daily-preflight-box" hidden>
+                <p id="daily-preflight-summary" class="field-help" role="status" aria-live="polite"></p>
+                <div id="daily-preflight-hosts" class="daily-preflight-hosts"></div>
+              </div>
             </div>
-            <div class="daily-auto-collect">
+            <div class="daily-auto-collect daily-zone daily-zone-b" data-zone="B">
               <div class="daily-auto-head">
-                <label class="field-label" for="daily-collect-query">立即自动检索并入库 Eagle</label>
-                <span class="daily-auto-subtitle">选平台与数量，自动下载原图并写入 Eagle</span>
+                <h4 class="daily-zone-head">本次执行设置（即时采集）</h4>
+                <span class="daily-auto-subtitle">此区修改仅影响本次执行，不会自动改动每日定时任务</span>
+              </div>
+              <div id="daily-schedule-diff" class="daily-schedule-diff" hidden>
+                <span id="daily-schedule-diff-text" class="daily-schedule-diff-text"></span>
+                <div class="daily-schedule-diff-actions">
+                  <button id="daily-diff-sync-to-schedule" class="button" type="button">应用到每日定时</button>
+                  <button id="daily-diff-load-from-schedule" class="text-button" type="button">载入定时配置</button>
+                </div>
               </div>
               <div id="daily-preset-bar" class="daily-preset-bar" aria-label="一键采集预设">
                 <span class="daily-presets-label">快捷方案：</span>
                 <button type="button" class="daily-chip" data-daily-preset="curated">日更精品 · 30张</button>
-                <button type="button" class="daily-chip" data-daily-preset="quick">快速补图 · 10张</button>
+                <button type="button" class="daily-chip" data-daily-preset="quick">快速补图 · 12张</button>
                 <button type="button" class="daily-chip" data-daily-preset="deep">全平台深度 · 60张</button>
                 <button type="button" id="daily-preset-custom" class="daily-chip" data-daily-preset="custom" hidden>我的预设</button>
-                <button type="button" id="daily-preset-save" class="text-button daily-preset-save" title="将当前勾选的平台与张数存为个人预设">保存当前为预设</button>
+                <button type="button" id="daily-preset-save" class="text-button daily-preset-save" title="将当前勾选的平台与候选额度存为个人预设">保存当前为预设</button>
               </div>
               <div class="daily-platform-checks" aria-label="自动检索平台">
-                <label class="daily-pill-toggle"><input id="daily-src-artstation" type="checkbox" checked><span>ArtStation · 直接检索</span></label>
-                <label class="daily-pill-toggle"><input id="daily-src-pinterest" type="checkbox" checked><span>Pinterest · 高清灵感</span></label>
-                <label class="daily-pill-toggle"><input id="daily-src-x" type="checkbox" checked><span>X / Twitter · 公开</span></label>
-                <label class="daily-pill-toggle"><input id="daily-src-pixiv" type="checkbox"><span>Pixiv · <small id="daily-src-pixiv-tag">一次登录</small></span></label>
-                <label class="daily-pill-toggle"><input id="daily-src-weibo" type="checkbox"><span>微博 · <small id="daily-src-weibo-tag">扫码登录</small></span></label>
-                <label class="daily-pill-toggle"><input id="daily-src-xhs" type="checkbox"><span>小红书 · <small id="daily-src-xhs-tag">18060</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-artstation" type="checkbox" checked><span>ArtStation · <small id="daily-src-artstation-tag">可直连</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-pinterest" type="checkbox" checked><span>Pinterest · <small id="daily-src-pinterest-tag">可直连</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-x" type="checkbox" checked><span>X / Twitter · <small id="daily-src-x-tag">公开/限流</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-pixiv" type="checkbox"><span>Pixiv · <small id="daily-src-pixiv-tag">待登录</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-weibo" type="checkbox"><span>微博 · <small id="daily-src-weibo-tag">待登录</small></span></label>
+                <label class="daily-pill-toggle"><input id="daily-src-xhs" type="checkbox"><span>小红书 · <small id="daily-src-xhs-tag">本机服务</small></span></label>
               </div>
               <div class="daily-folder-picker-row">
                 <label class="field-label" for="daily-target-folder">导入到 Eagle 目标文件夹</label>
                 <select id="daily-target-folder" aria-label="导入 Eagle 目标文件夹"><option value="">默认：画师日更（自动归入 00–07 分类）</option></select>
               </div>
-              <div class="daily-limit-presets" aria-label="快速选张数">
-                <span class="daily-presets-label">每次收图张数：</span>
-                <button type="button" class="daily-chip" data-daily-limit="10">10 张</button>
+              <div class="daily-folder-picker-row">
+                <label class="field-label" for="daily-collect-strategy">多平台分配策略</label>
+                <select id="daily-collect-strategy" aria-label="多平台候选额度分配策略">
+                  <option value="balanced">均衡各平台（轮巡分配候选额度）</option>
+                  <option value="priority_fill">按顺序优先补足候选额度</option>
+                </select>
+              </div>
+              <div class="daily-limit-presets" aria-label="快速选候选额度">
+                <span class="daily-presets-label">候选额度（最多检索候选数）：</span>
+                <button type="button" class="daily-chip" data-daily-limit="12">12 张</button>
                 <button type="button" class="daily-chip" data-daily-limit="20">20 张</button>
                 <button type="button" class="daily-chip" data-daily-limit="30">30 张</button>
                 <button type="button" class="daily-chip" data-daily-limit="50">50 张</button>
@@ -222,22 +254,45 @@
               </div>
               <div class="daily-auto-fields">
                 <input id="daily-collect-query" placeholder="可选：输入画师名或主题词（留空按画师库自动收图）" maxlength="500">
-                <div class="daily-limit-input-wrap"><input id="daily-collect-limit" type="number" min="1" max="100" step="1" value="10" aria-label="每次最多收图数量"><span>张</span><button id="daily-limit-plus" class="daily-chip" type="button" title="每次增加 10 张">+10</button></div>
-                <button id="daily-collect-now" class="button primary" type="button">立即自动检索并入库 Eagle</button>
+                <div class="daily-limit-input-wrap"><input id="daily-collect-limit" type="number" min="1" max="100" step="1" value="12" aria-label="本次候选额度数量"><span>候选</span><button id="daily-limit-plus" class="daily-chip" type="button" title="每次增加 10">+10</button></div>
+                <div class="daily-run-cta-group">
+                  <button id="daily-collect-now" class="button primary" type="button">立即自动检索并入库 Eagle</button>
+                  <button id="daily-collect-cancel" class="button" type="button" hidden>停止本次任务</button>
+                </div>
               </div>
               <div id="daily-collect-recommended-queries" class="daily-recommended-queries" aria-label="推荐检索词" hidden></div>
-              <p id="daily-collect-summary" class="field-help" role="status" aria-live="polite"></p>
-              <div id="daily-collect-hints" class="daily-collect-hints" hidden></div>
-              <div id="daily-latest-items" class="daily-results"></div>
+              <div class="daily-zone daily-zone-c" data-zone="C">
+                <div id="daily-live-progress" class="daily-live-progress" hidden>
+                  <div class="daily-live-head">
+                    <b id="daily-live-stage">正在准备任务…</b>
+                    <span id="daily-live-meta" class="field-help"></span>
+                  </div>
+                  <div id="daily-live-funnel" class="daily-stats daily-stats-5"></div>
+                </div>
+                <p id="daily-collect-summary" class="field-help" role="status" aria-live="polite"></p>
+                <div id="daily-collect-funnel" class="daily-collect-funnel" hidden></div>
+                <div id="daily-collect-errors" class="daily-collect-errors" hidden></div>
+                <div id="daily-collect-breakdown" class="daily-collect-breakdown" hidden></div>
+                <div id="daily-collect-hints" class="daily-collect-hints" hidden></div>
+                <div id="daily-latest-items" class="daily-results"></div>
+              </div>
             </div>
-            <details class="daily-schedule daily-schedule-disclosure">
-              <summary class="daily-schedule-summary"><span>每天自动巡检时间：<b id="daily-schedule-badge">09:00, 21:00</b>（北京时间）</span><small>展开修改</small></summary>
+            <details class="daily-schedule daily-schedule-disclosure daily-zone daily-zone-e" data-zone="E">
+              <summary class="daily-schedule-summary"><span>每天自动巡检时间：<b id="daily-schedule-badge">09:00, 21:00</b>（北京时间）<em id="daily-schedule-health-pill" class="daily-health-pill" hidden></em></span><small>展开修改与查看健康</small></summary>
               <div class="daily-schedule-body">
+                <div id="daily-schedule-health" class="daily-schedule-health">
+                  <div class="daily-zone-header">
+                    <h4 class="daily-zone-head">系统定时任务真实健康状态</h4>
+                    <button id="daily-schedule-health-refresh" class="button" type="button">实时检查系统任务</button>
+                  </div>
+                  <p id="daily-schedule-health-summary" class="field-help">点击「实时检查系统任务」核验系统计划任务启用状态、下次运行时间与最近执行结果。</p>
+                  <div id="daily-schedule-health-details" class="daily-health-details"></div>
+                </div>
                 <label class="field-label" for="daily-times">巡检时间点</label>
                 <p class="field-help" id="daily-times-help">按北京时间运行，多个时间用逗号隔开。</p>
                 <div class="daily-chips" aria-label="常用时间"><button type="button" class="daily-chip" data-daily-times="09:00,21:00">早晚各一次 (09:00, 21:00)</button><button type="button" class="daily-chip" data-daily-times="21:00">每晚一次 (21:00)</button></div>
                 <div class="daily-schedule-fields"><input id="daily-times" value="09:00,21:00" maxlength="200" aria-describedby="daily-times-help"><div><label class="field-label" for="daily-os">在哪台电脑运行</label><select id="daily-os"><option value="auto">自动识别当前电脑</option><option value="macos">苹果电脑 (Mac)</option><option value="windows">Windows 电脑</option></select></div><button id="daily-schedule-apply" class="button primary" type="button">保存定时</button></div>
-                <label class="daily-pill-toggle daily-schedule-sync"><input id="daily-schedule-sync" type="checkbox" checked><span>保存定时同步当前已选平台、收图张数与 Eagle 目标文件夹</span></label>
+                <label class="daily-pill-toggle daily-schedule-sync"><input id="daily-schedule-sync" type="checkbox" checked><span>保存定时同步当前已选平台、候选额度与 Eagle 目标文件夹</span></label>
                 <p id="daily-schedule-meta" class="field-help"></p>
                 <p class="field-help">到点会自动检索平台、下载原图、筛选打分并导入 Eagle；电脑需要保持唤醒并登录（Eagle 未打开时会安全暂存队列待补导）。</p>
               </div></details>
@@ -339,8 +394,12 @@
       <button id="close-onboarding" class="icon-button" type="button" aria-label="关闭引导">×</button>
     </div>
     <div class="onboarding-body">
-      <p class="field-help">支持 Windows 与 macOS 双端。先完成以下 4 项基础体检，再用下方命令一键把工作台接入 Codex，即可让 Codex 每日自动巡检并协同审图。</p>
+      <p class="field-help">支持 Windows 与 macOS 双端。下方先分阶段核验当前环境与链路状态，需要时再用命令行把工作台接入 Codex 或在新电脑安装。</p>
       <div id="onboarding-checklist" class="onboarding-checklist"></div>
+      <div class="onboarding-section">
+        <div class="onboarding-section-head"><b>分阶段环境核验（只读）</b><span id="onboarding-verify-overall" class="onboarding-check-badge">检查中</span></div>
+        <div id="onboarding-setup-stages" class="onboarding-stages"></div>
+      </div>
       <div class="onboarding-section">
         <div class="onboarding-section-head"><b>1. 将本工作台接入 Codex（MCP）</b><button id="copy-codex-mcp" class="button" type="button">复制命令</button></div>
         <p class="field-help">前提：已安装 Codex CLI 并完成 <code>codex login</code>。运行后重启/新开 Codex 会话即可直接调用参考图工具。</p>

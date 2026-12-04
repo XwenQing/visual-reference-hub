@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from .config import Config, DEFAULT_AUTO_RUN, saved_auto_run, validate_auto_run
 from .eagle_client import ImportVerificationError
-from .service import Application
+from .service import Application, AlreadyRunningError
 from .scheduler import schedule
 from .evolution_engine import EvolutionEngine
 
@@ -32,6 +32,7 @@ def parser():
             cmd.add_argument("--target-folder-id")
             cmd.add_argument("--use-saved-prefs", action="store_true")
             cmd.add_argument("--slot", default="manual", choices=["manual", "09:00_CST", "21:00_CST"])
+            cmd.add_argument("--strategy", choices=["balanced", "priority_fill"], default=None)
         if name == "collect":
             cmd.add_argument("--input", required=True)
             cmd.add_argument("--platform", default="all", choices=["all", "pixiv", "weibo", "x_twitter", "artstation", "xiaohongshu"])
@@ -74,8 +75,11 @@ def execute(args, app):
         defaults = saved_auto_run(app.config.data_dir) if args.use_saved_prefs else dict(DEFAULT_AUTO_RUN, limit=10)
         platforms = [p.strip() for p in args.platforms.split(',') if p.strip()] if args.platforms is not None else None
         prefs = validate_auto_run(platforms, args.limit, args.target_folder_id, args.query, defaults=defaults)
-        result = app.auto_run(**prefs, slot=args.slot, dry_run=args.dry_run)
-        code = 3 if result["compliance_status"]["captcha_or_ban_detected"] else 2 if result["status"] == "completed_with_pending" else 0
+        kwargs = {**prefs, "slot": args.slot, "dry_run": args.dry_run}
+        if args.strategy is not None:
+            kwargs['strategy'] = args.strategy
+        result = app.auto_run(**kwargs)
+        code = auto_run_exit_code(result)
         return result, code
     if command in ("install-schedule", "update-schedule"):
         cfg_file = app.config.root / ("config/pipeline.yaml" if (app.config.root / "config/pipeline.yaml").is_file() else "config/pipeline.json")
@@ -110,6 +114,20 @@ def execute(args, app):
     raise ValueError("Unsupported command")
 
 
+def auto_run_exit_code(result):
+    """Frozen auto-run exit table with compatibility for legacy test doubles."""
+    if not isinstance(result, dict) or 'outcome' not in result:
+        compliance = (result or {}).get('compliance_status', {}) if isinstance(result, dict) else {}
+        if compliance.get('captcha_or_ban_detected'):
+            return 3
+        return 2 if isinstance(result, dict) and result.get('status') == 'completed_with_pending' else 0
+    outcome = result.get('outcome')
+    return {'halted_compliance': 3, 'import_verification_failed': 4, 'cancelled': 10,
+            'access_failed': 7, 'download_failed': 8, 'screening_failed': 9,
+            'pending_import': 2, 'partial_success': 6, 'success': 0, 'no_new_items': 0,
+            'preflight_failed': 1, 'already_running': 11}.get(outcome, 4)
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     app = None
@@ -125,6 +143,10 @@ def main(argv=None):
     except ImportVerificationError as error:
         print(json.dumps({"error": "import_verification_failed", "import_verification": error.verification}, ensure_ascii=False))
         return 4
+    except AlreadyRunningError:
+        print(json.dumps({'outcome':'already_running','error_code':'already_running',
+                          'message':'已有自动采集任务正在运行'}, ensure_ascii=False))
+        return 11
     except (ValueError, OSError, RuntimeError, KeyError, TypeError) as error:
         print(json.dumps({"error": type(error).__name__, "message": str(error)}, ensure_ascii=False), file=sys.stderr)
         return 1

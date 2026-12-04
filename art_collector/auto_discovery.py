@@ -927,6 +927,8 @@ def _discover_xiaohongshu(
     known_ids: set[str],
     known_urls: set[tuple[str, str]],
     client: httpx.Client | None = None,
+    cancel_event=None,
+    deadline=None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, dict[str, Any]]]:
     entries: list[dict[str, Any]] = []
     meta_by_id: dict[str, dict[str, Any]] = {}
@@ -949,6 +951,8 @@ def _discover_xiaohongshu(
     http = client or httpx.Client(timeout=4.0, trust_env=False, follow_redirects=False)
     try:
         for seed, term in queries:
+            if (cancel_event is not None and cancel_event.is_set()) or (deadline is not None and time.monotonic() >= deadline):
+                break
             if len(entries) >= needed:
                 break
             with http.stream("POST", f"{origin}/api/v1/feeds/search", json={"keyword": term}, headers=headers) as resp:
@@ -990,6 +994,8 @@ def _discover_xiaohongshu(
                 ), meta_by_id
             feeds = ((payload.get("data") or {}).get("feeds")) or []
             for feed in feeds:
+                if (cancel_event is not None and cancel_event.is_set()) or (deadline is not None and time.monotonic() >= deadline):
+                    break
                 if len(entries) >= needed:
                     break
                 if not isinstance(feed, dict):
@@ -1058,14 +1064,27 @@ def discover_from_sources(
     platforms: list[str] | None = None,
     query: str = "",
     limit: int = 10,
+    candidate_budget: int | None = None,
+    strategy: str = "balanced",
     known_candidate_ids: set[str] | None = None,
     known_url_pairs: set[tuple[str, str]] | None = None,
     clients: dict[str, httpx.Client] | None = None,
+    cancel_event=None,
+    deadline=None,
+    progress_callback=None,
 ) -> dict[str, Any]:
-    """Discover new artwork entries from inbox/session.json and live configured sources."""
-    known_ids = set(known_candidate_ids or ())
-    known_urls = set(known_url_pairs or ())
-    selected = [p for p in (platforms or list(SUPPORTED_PLATFORMS)) if p in SUPPORTED_PLATFORMS]
+    """Discover candidates fairly, while keeping the candidate budget explicit."""
+    class _CountKnown(set):
+        def __init__(self, values):
+            super().__init__(values)
+            self.hits = 0
+        def __contains__(self, value):
+            found = super().__contains__(value)
+            self.hits += int(found)
+            return found
+    known_ids = _CountKnown(known_candidate_ids or ())
+    known_urls = _CountKnown(known_url_pairs or ())
+    selected = list(dict.fromkeys(p for p in (platforms or list(SUPPORTED_PLATFORMS)) if p in SUPPORTED_PLATFORMS))
     if not selected:
         selected = ["artstation"]
 
@@ -1075,8 +1094,13 @@ def discover_from_sources(
     clients = clients or {}
 
     all_entries: list[dict[str, Any]] = []
+    inbox_entries: list[dict[str, Any]] = []
     meta_by_id: dict[str, dict[str, Any]] = {}
-    platform_statuses: list[dict[str, Any]] = []
+    platform_statuses: list[dict[str, Any]] = [{
+        "platform": p, "label": PLATFORM_LABELS_ZH.get(p, p), "attempted": False,
+        "status": "not_reached", "found": 0, "downloaded": 0, "imported": 0,
+        "reason_code": "not_reached", "note": "尚未尝试该来源", "attempt_state": "not_reached", "quota": 0,
+    } for p in selected]
 
     # 1. Also consume optional manual browser export inbox/session.json if present.
     inbox_path = config.data_dir / "inbox" / "session.json"
@@ -1093,6 +1117,7 @@ def discover_from_sources(
                     continue
                 known_ids.add(cid)
                 all_entries.append(item)
+                inbox_entries.append(item)
                 added_inbox += 1
             inbox_consumed = True
             if added_inbox:
@@ -1101,42 +1126,180 @@ def discover_from_sources(
             platform_statuses.append({"platform": "inbox", "label": "浏览器采集收件箱", "status": "warning", "found": 0, "note": f"inbox/session.json 读取失败（{type(exc).__name__}）"})
 
     custom_query = (query or "").strip()
-    remaining_budget = max(1, min(100, int(limit)))
-
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("Candidate limit must be 1..100")
+    budget = limit if candidate_budget is None else candidate_budget
+    if isinstance(budget, bool) or not isinstance(budget, int) or not limit <= budget <= 100:
+        raise ValueError("Candidate budget must be between limit and 100")
+    if strategy not in {"balanced", "priority_fill"}:
+        raise ValueError("Unknown discovery strategy")
+    available = max(0, budget - len(inbox_entries))
+    query_plan = {}
     for platform in selected:
-        if len(all_entries) >= remaining_budget:
-            break
-        need = remaining_budget - len(all_entries)
         if custom_query:
-            queries: list[tuple[dict[str, Any] | None, str]] = [(None, custom_query)]
+            query_plan[platform] = [(None, custom_query)]
         else:
             seeds = _select_seeds(config, platform, cursor, overrides)
-            queries = [(s, s["term"]) for s in seeds[:3]]
+            query_plan[platform] = [(s, s["term"]) for s in seeds[:3]]
 
+    def discover(platform, needed):
+        queries = query_plan[platform]
         if platform == "artstation":
-            found, info, meta = _discover_artstation(queries, need, known_ids, known_urls, breaker, client=clients.get("artstation"))
-        elif platform == "x_twitter":
-            found, info, meta = _discover_x_twitter(queries, need, known_ids, known_urls, breaker, client=clients.get("x_twitter"))
-        elif platform == "pixiv":
-            found, info, meta = _discover_pixiv(queries, need, known_ids, known_urls, breaker, client=clients.get("pixiv"), config=config)
-        elif platform == "xiaohongshu":
-            found, info, meta = _discover_xiaohongshu(queries, need, known_ids, known_urls, client=clients.get("xiaohongshu"))
-        elif platform == "weibo":
-            found, info, meta = _discover_weibo(queries, need, known_ids, known_urls, breaker, client=clients.get("weibo"), config=config)
-        elif platform == "pinterest":
-            found, info, meta = _discover_pinterest(queries, need, known_ids, known_urls, client=clients.get("pinterest"), config=config)
-        else:
-            continue
+            return _discover_artstation(queries, needed, known_ids, known_urls, breaker, client=clients.get("artstation"))
+        if platform == "x_twitter":
+            return _discover_x_twitter(queries, needed, known_ids, known_urls, breaker, client=clients.get("x_twitter"))
+        if platform == "pixiv":
+            return _discover_pixiv(queries, needed, known_ids, known_urls, breaker, client=clients.get("pixiv"), config=config)
+        if platform == "xiaohongshu":
+            return _discover_xiaohongshu(queries, needed, known_ids, known_urls, client=clients.get("xiaohongshu"), cancel_event=cancel_event, deadline=deadline)
+        if platform == "weibo":
+            return _discover_weibo(queries, needed, known_ids, known_urls, breaker, client=clients.get("weibo"), config=config, cancel_event=cancel_event, deadline=deadline)
+        return _discover_pinterest(queries, needed, known_ids, known_urls, client=clients.get("pinterest"), config=config)
 
-        all_entries.extend(found)
+    entries_by_platform = {p: [] for p in selected}
+    infos_by_platform = {}
+    quotas = {}
+    if strategy == "balanced" and selected and available:
+        base, extra = divmod(available, len(selected))
+        rotation = cursor.get("platform_rotation", 0) % len(selected)
+        rotated = selected[rotation:] + selected[:rotation]
+        rotated_quotas = {p: base + (index < extra) for index, p in enumerate(rotated)}
+        quotas = {p: rotated_quotas[p] for p in selected}
+        cursor["platform_rotation"] = (rotation + 1) % len(selected)
+    elif strategy == "priority_fill" and selected and available:
+        quotas = {p: available if index == 0 else 0 for index, p in enumerate(selected)}
+
+    for platform in selected:
+        if cancel_event is not None and cancel_event.is_set():
+            break
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+        quota = (max(0, available - (len(all_entries) - len(inbox_entries)))
+                 if strategy == "priority_fill" else quotas.get(platform, 0))
+        if strategy == 'priority_fill':
+            quotas[platform] = quota
+        if quota <= 0:
+            continue
+        index = selected.index(platform)
+        if progress_callback:
+            progress_callback(platform)
+        try:
+            found, info, meta = discover(platform, quota)
+        except Exception as exc:
+            found, meta = [], {}
+            info = _platform_status(platform, status="skipped", error_code="network_error",
+                                    note=f"{PLATFORM_LABELS_ZH.get(platform, platform)} 来源读取失败（{type(exc).__name__}）")
+        entries_by_platform[platform].extend(found)
+        infos_by_platform[platform] = info
         meta_by_id.update(meta)
-        platform_statuses.append(info)
+        all_entries.extend(found)
+        row = _platform_ledger(platform, info, attempted=True, found=len(found))
+        platform_statuses[index] = row
+
+    if cancel_event is not None and cancel_event.is_set():
+        for platform in selected:
+            row = platform_statuses[selected.index(platform)]
+            if not row.get('attempted'):
+                row.update(status='skipped', reason_code='cancelled', note='自动采集已取消', attempt_state='cancelled')
+    elif deadline is not None and time.monotonic() >= deadline:
+        for platform in selected:
+            row = platform_statuses[selected.index(platform)]
+            if not row.get('attempted'):
+                row.update(status='not_reached', reason_code='deferred_budget', note='运行时限内未到达该平台', attempt_state='deferred_budget')
+
+    # If a source supplied fewer candidates than its fair share, use that unused
+    # capacity in one bounded fair backfill round across productive sources.
+    used = len(all_entries) - len(inbox_entries)
+    spare = max(0, available - used)
+    productive = [p for p in selected if platform_statuses[selected.index(p)]["attempted"]
+                  and platform_statuses[selected.index(p)]["status"] == "ok" and entries_by_platform[p]]
+    for offset, platform in enumerate(productive):
+        if spare <= 0:
+            break
+        if cancel_event is not None and cancel_event.is_set():
+            break
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+        share = max(1, (spare + len(productive) - offset - 1) // max(1, len(productive) - offset))
+        try:
+            more, info, meta = discover(platform, share)
+        except Exception:
+            continue
+        existing_ids = {entry.get("candidate_id") or _candidate_fingerprint(entry.get("platform", platform), entry.get("source_url", ""), entry.get("image_url", "")) for entry in all_entries}
+        new_entries = [entry for entry in more if (entry.get("candidate_id") or _candidate_fingerprint(entry.get("platform", platform), entry.get("source_url", ""), entry.get("image_url", ""))) not in existing_ids]
+        if new_entries:
+            entries_by_platform[platform].extend(new_entries)
+            all_entries.extend(new_entries)
+            meta_by_id.update(meta)
+            spare -= len(new_entries)
+        infos_by_platform[platform] = info
+        platform_statuses[selected.index(platform)] = _platform_ledger(platform, info, attempted=True, found=len(entries_by_platform[platform]))
+
+    # Keep candidate order interleaved so later pipeline work also sees a fair mix.
+    if strategy == "balanced":
+        platform_entries = []
+        rows = [entries_by_platform[p] for p in selected]
+        for round_index in range(max((len(row) for row in rows), default=0)):
+            platform_entries.extend(row[round_index] for row in rows if round_index < len(row))
+        all_entries = inbox_entries + platform_entries
+    all_entries = [entry for entry in all_entries if entry is not None][:budget]
+    kept_by_platform = {platform: sum(entry.get('platform') == platform for entry in all_entries) for platform in selected}
+    for row in platform_statuses[:len(selected)]:
+        row['quota'] = quotas.get(row['platform'], 0)
+        row['found'] = kept_by_platform.get(row['platform'], 0)
+        if row['attempted']:
+            row['attempt_state'] = ('skipped_unavailable' if row['status'] == 'skipped' else
+                                    'attempted_ok' if row['status'] == 'ok' and row['found'] else
+                                    'attempted_empty' if row['status'] in {'ok', 'empty'} else 'attempted_failed')
+        elif row['quota'] == 0:
+            row['attempt_state'] = 'deferred_budget'
 
     _save_cursor(config.data_dir, cursor)
     return {
-        "entries": all_entries[:remaining_budget],
+        "entries": all_entries,
         "meta_by_id": meta_by_id,
         "platform_statuses": platform_statuses,
         "inbox_consumed": inbox_consumed,
         "inbox_path": str(inbox_path),
+        "candidate_budget": budget,
+        "strategy": strategy,
+        "allocation": quotas,
+        "deduped_known": known_ids.hits + known_urls.hits,
     }
+
+
+def _platform_ledger(platform, info, *, attempted, found, downloaded=0, imported=0):
+    info = info or {}
+    error_code = str(info.get("error_code") or "")
+    if not attempted:
+        status = "not_reached"
+        reason = "not_reached"
+        note = str(info.get("note") or "尚未尝试该来源")
+    elif info.get("auth_required") or error_code in {"auth_required", "session_expired"}:
+        status, reason = "skipped", error_code or "auth_required"
+        note = str(info.get("note") or info.get("action_hint") or "需要先完成平台登录")
+    elif error_code == "rate_limited" or info.get("status") == "halted":
+        status, reason = "rate_limited", error_code or "rate_limited"
+        note = str(info.get("note") or info.get("action_hint") or "来源暂时受限")
+    elif error_code in {"network_error", "service_offline"} or info.get("service_offline"):
+        status, reason = "network_error", error_code or "service_offline"
+        note = str(info.get("note") or info.get("action_hint") or "来源暂时无法访问")
+    elif info.get("status") in {"skipped", "warning"} and not found:
+        status, reason = "error", error_code or "source_error"
+        note = str(info.get("note") or "来源未能返回候选")
+    elif found:
+        status, reason = "ok", "partial_source_error" if error_code else "found_candidates"
+        note = str(info.get("note") or "已尝试并发现候选")
+    else:
+        status, reason = "empty", "no_matches"
+        note = str(info.get("note") or "来源已尝试，本次没有新的候选")
+    attempt_state = ("attempted_ok" if attempted and status == "ok" and found else
+                     "attempted_empty" if attempted and status in {"ok", "empty"} else
+                     "skipped_unavailable" if status == "skipped" else
+                     "attempted_failed" if attempted else "not_reached")
+    return {"platform": platform, "label": info.get("label") or PLATFORM_LABELS_ZH.get(platform, platform),
+            "attempted": bool(attempted), "status": status, "found": int(found),
+            "attempt_state": attempt_state, "quota": 0,
+            "auth_required": bool(info.get("auth_required")),
+            "downloaded": int(downloaded), "imported": int(imported),
+            "reason_code": reason, "note": note[:300]}

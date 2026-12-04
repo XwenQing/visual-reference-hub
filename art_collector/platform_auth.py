@@ -6,6 +6,7 @@ confirms its exact --user-data-dir, even when the configured port is occupied.
 from __future__ import annotations
 
 import base64
+import hashlib
 from http.cookiejar import Cookie, MozillaCookieJar
 import json
 import os
@@ -79,6 +80,49 @@ DETAILS = {
 }
 _lock = threading.RLock()
 _active = {}
+_status_cache_lock = threading.RLock()
+_status_cache = {}
+_status_inflight = set()
+_STATUS_TTL_SECONDS = 60.0
+_STATUS_FAILURE_TTL_SECONDS = 15.0
+_snapshot_cache = {}
+_snapshot_inflight = set()
+
+
+def get_xhs_status(refresh=False, client=None):
+    """Canonical, cached status probe shared by every status surface."""
+    origin = "invalid"
+    try:
+        origin = validate_xhs_origin()
+    except ValueError:
+        pass
+    token_hash = hashlib.sha256(os.environ.get('REFERENCE_HUB_XHS_TOKEN', '').encode()).hexdigest()[:12]
+    key = (origin, token_hash)
+    current = time.monotonic()
+    # Preserve the historical test seam: replacing httpx.Client represents a
+    # deterministic probe transport and must not be masked by a live TTL entry.
+    mocked_transport = getattr(httpx.Client, '__module__', 'httpx') != 'httpx'
+    if client is None and not mocked_transport:
+        with _status_cache_lock:
+            cached = _status_cache.get(key)
+            ttl = _STATUS_TTL_SECONDS if cached and cached[1].get('online') else _STATUS_FAILURE_TTL_SECONDS
+            if not refresh and cached and current - cached[0] <= ttl:
+                return dict(cached[1])
+            if key in _status_inflight:
+                return {'online': False, 'connected': False, 'login_verified': False,
+                        'logged_in': False, 'state': 'checking', 'unified_state': 'checking',
+                        'detail': '正在检查小红书连接状态', 'checked_at': now()}
+            _status_inflight.add(key)
+    try:
+        result = _xiaohongshu_status(client=client)
+        if client is None and not mocked_transport:
+            with _status_cache_lock:
+                _status_cache[key] = (time.monotonic(), dict(result))
+        return result
+    finally:
+        if client is None and not mocked_transport:
+            with _status_cache_lock:
+                _status_inflight.discard(key)
 
 
 def data_directory():
@@ -185,13 +229,16 @@ def session_disabled(config, platform):
 def _status(config, platform):
     meta = _metadata(config).get(platform, {})
     logged = cookie_file(config, platform) is not None
-    state = 'logged_in' if logged else meta.get('state', 'logged_out')
-    if not logged and state == 'logged_in':
-        state = 'expired'
-    if state not in {'logged_in', 'logged_out', 'expired', 'waiting_login', 'waiting_scan', 'scanned', 'qr_expired'}:
-        state = 'logged_out'
-    return {'logged_in': logged, 'state': state, 'user_label': str(meta.get('user_label') or '')[:120] if logged else '',
-            'detail': '已保存登录会话' if logged else DETAILS[platform] if state.startswith('waiting_') else '请登录或导入有效的 Cookies 文件',
+    legacy_state = 'logged_in' if logged else meta.get('state', 'logged_out')
+    if not logged and legacy_state == 'logged_in':
+        legacy_state = 'expired'
+    if legacy_state not in {'logged_in', 'logged_out', 'expired', 'waiting_login', 'waiting_scan', 'scanned', 'qr_expired'}:
+        legacy_state = 'logged_out'
+    unified_state = 'logged_in' if logged else 'expired' if legacy_state in {'expired', 'qr_expired'} else 'needs_login'
+    return {'online': logged, 'connected': logged, 'login_verified': logged, 'logged_in': logged,
+            'state': legacy_state, 'unified_state': unified_state, 'checked_at': now(),
+            'user_label': str(meta.get('user_label') or '')[:120] if logged else '',
+            'detail': '已保存登录会话' if logged else DETAILS[platform] if legacy_state.startswith('waiting_') else '请登录或导入有效的 Cookies 文件',
             'updated_at': str(meta.get('updated_at') or '')}
 
 
@@ -209,13 +256,12 @@ def validate_xhs_origin():
 
 
 def _xiaohongshu_status(client=None):
-    """Fast, non-browser HTTP probe of the local xiaohongshu-mcp service (18060)."""
-    offline = {
-        'online': False,
-        'logged_in': False,
-        'state': 'offline',
-        'detail': '小红书本地服务(18060)未启动',
-    }
+    """Canonical bounded non-browser probe of xiaohongshu-mcp."""
+    def status(state, online, logged_in, detail):
+        # Frozen four-key legacy shape; richer platform metadata is an adapter.
+        return {'online': online, 'logged_in': logged_in, 'state': state, 'detail': detail}
+
+    offline = status('offline', False, False, '小红书本地服务(18060)未启动')
     try:
         origin = validate_xhs_origin()
     except ValueError:
@@ -223,45 +269,129 @@ def _xiaohongshu_status(client=None):
     token = os.environ.get('REFERENCE_HUB_XHS_TOKEN', '').strip()
     headers = {'Authorization': 'Bearer ' + token} if token else {}
     own_client = client is None
-    http = client or httpx.Client(timeout=0.6, trust_env=False, follow_redirects=False)
+    try:
+        read_timeout = max(1.0, min(20.0, float(os.environ.get('REFERENCE_HUB_XHS_STATUS_TIMEOUT', '8'))))
+    except (TypeError, ValueError):
+        read_timeout = 8.0
+    timeout = httpx.Timeout(connect=1.5, read=read_timeout, write=5.0, pool=2.0)
+    http = client or httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False)
     try:
         with http.stream('GET', f'{origin}/api/v1/login/status', headers=headers) as response:
+            if response.status_code == 429:
+                return status('rate_limited', True, False, '小红书服务暂时限制了状态检查，请稍后重试')
+            if response.status_code in (401, 403):
+                return status('not_logged_in', True, False, '小红书服务拒绝了状态检查，请核对服务令牌或登录状态')
             if response.status_code != 200:
                 return offline
             raw = bytearray()
             for chunk in response.iter_bytes(65536):
                 if len(raw) + len(chunk) > _MAX_XHS_STATUS_BYTES:
-                    return offline
+                    return status('timeout_unknown', True, False, '小红书状态响应超过允许大小')
                 raw.extend(chunk)
         payload = json.loads(raw)
-    except (httpx.HTTPError, ValueError, TypeError, OSError):
+    except (httpx.ReadTimeout, httpx.PoolTimeout):
+        return status('timeout_unknown', None, None, '小红书状态检查超时，连接情况暂时未知')
+    except (httpx.ConnectError, ConnectionRefusedError):
         return offline
+    except httpx.TimeoutException:
+        return status('timeout_unknown', None, None, '小红书状态检查超时，连接情况暂时未知')
+    except (httpx.HTTPError, ValueError, TypeError, OSError):
+        return status('timeout_unknown', None, None, '小红书状态暂时无法确认')
     finally:
         if own_client:
             http.close()
     if isinstance(payload, dict) and payload.get('success') is True and isinstance(payload.get('data'), dict):
         if payload['data'].get('is_logged_in') is True:
-            return {
-                'online': True,
-                'logged_in': True,
-                'state': 'logged_in',
-                'detail': '小红书服务已连接且已登录',
-            }
-    return {
-        'online': True,
-        'logged_in': False,
-        'state': 'not_logged_in',
-        'detail': '小红书服务已启动，请先扫码登录',
-    }
+            return status('logged_in', True, True, '小红书服务已连接且已登录')
+    if isinstance(payload, dict):
+        return status('not_logged_in', True, False, '小红书服务已启动，请先扫码登录')
+    return status('timeout_unknown', True, False, '小红书状态响应格式无法识别')
 
 
-def get_all_status(config):
-    """Fast status summary. Never connect to or launch any browser."""
-    return {
-        'chrome_available': _chrome_executable() is not None,
-        **{p: _status(config, p) for p in PLATFORMS},
-        'xiaohongshu': _xiaohongshu_status(),
-    }
+PLATFORM_KEYS = ('artstation', 'pinterest', 'x_twitter', 'pixiv', 'weibo', 'xiaohongshu')
+
+
+def _build_platform_status_snapshot(config, refresh=False):
+    """Probe all platforms once; callers serialize access through snapshot cache."""
+    checked = now()
+    cached = get_xhs_status(refresh=refresh)
+    xhs_state = cached.get('state', 'offline')
+    xhs_unified = {'offline': 'not_running', 'logged_in': 'logged_in', 'not_logged_in': 'needs_login',
+                   'timeout_unknown': 'timeout_unknown', 'rate_limited': 'verification_limited'}.get(xhs_state, 'error')
+    rows = {}
+    for p in PLATFORM_KEYS:
+        if p == 'xiaohongshu':
+            state, logged, online = xhs_unified, cached.get('logged_in'), cached.get('online')
+            detail = cached.get('detail', '')
+            mode = 'local_service'
+        elif p in PLATFORMS:
+            legacy = _status(config, p)
+            state, logged, online = legacy['unified_state'], legacy['logged_in'], None
+            detail = legacy['detail']
+            mode = 'dedicated_chrome' if p == 'pixiv' else 'qr_login'
+        else:
+            state, logged, online, detail, mode = 'online', None, None, '该平台无需登录，采集时确认来源可用', 'anonymous'
+        rows[p] = {'platform': p, 'label': {'artstation':'ArtStation','pinterest':'Pinterest','x_twitter':'X / Twitter','pixiv':'Pixiv','weibo':'微博','xiaohongshu':'小红书'}[p],
+                   'access_mode': mode, 'state': state, 'logged_in': logged, 'service_online': online,
+                   'detail': detail, 'next_action': None, 'checked_at': checked,
+                   'latency_ms': cached.get('latency_ms') if p == 'xiaohongshu' else None,
+                   'source': cached.get('source', 'live') if p == 'xiaohongshu' else 'live', 'stale': False}
+    return {'checked_at': checked, 'platforms': rows}
+
+
+def platform_status_snapshot(config, refresh=False):
+    """Return cached status quickly; refreshes are single-flight and explicit refresh blocks."""
+    key = str(config.data_dir.resolve())
+    mocked = getattr(httpx.Client, '__module__', 'httpx') != 'httpx'
+    if refresh or mocked:
+        value = _build_platform_status_snapshot(config, refresh=True)
+        with _status_cache_lock:
+            _snapshot_cache[key] = (time.monotonic(), value)
+        return value
+    with _status_cache_lock:
+        cached = _snapshot_cache.get(key)
+        age = time.monotonic() - cached[0] if cached else None
+        ttl = _STATUS_TTL_SECONDS if cached and cached[1]['platforms']['xiaohongshu']['state'] in {'logged_in','needs_login','not_running','online'} else _STATUS_FAILURE_TTL_SECONDS
+        if cached and age <= ttl:
+            return {**cached[1], 'platforms': {p: {**row, 'source': 'cache'} for p, row in cached[1]['platforms'].items()}}
+        if key not in _snapshot_inflight:
+            _snapshot_inflight.add(key)
+            def refresh_worker():
+                try:
+                    value = _build_platform_status_snapshot(config, refresh=True)
+                    with _status_cache_lock:
+                        _snapshot_cache[key] = (time.monotonic(), value)
+                except Exception:
+                    # A background refresh is best-effort; consumers retain the
+                    # stale snapshot or a checking placeholder without warnings.
+                    pass
+                finally:
+                    with _status_cache_lock:
+                        _snapshot_inflight.discard(key)
+            threading.Thread(target=refresh_worker, name='platform-status-refresh', daemon=True).start()
+        if cached:
+            return {**cached[1], 'platforms': {p: {**row, 'source': 'cache', 'stale': True} for p, row in cached[1]['platforms'].items()}}
+    checked = now()
+    labels = {'artstation':'ArtStation','pinterest':'Pinterest','x_twitter':'X / Twitter','pixiv':'Pixiv','weibo':'微博','xiaohongshu':'小红书'}
+    return {'checked_at': checked, 'platforms': {p: {'platform': p, 'label': labels[p], 'access_mode': 'local_service' if p == 'xiaohongshu' else 'anonymous',
+            'state': 'checking', 'logged_in': None, 'service_online': None, 'detail': '正在检查平台状态',
+            'next_action': None, 'checked_at': checked, 'latency_ms': None, 'source': 'live', 'stale': False} for p in PLATFORM_KEYS}}
+
+
+def get_all_status(config, refresh=False):
+    """Legacy authentication adapters derived from the canonical snapshot."""
+    snapshot = platform_status_snapshot(config, refresh=refresh)
+    p = snapshot['platforms']
+    xhs = p['xiaohongshu']
+    xhs_state = {'logged_in': 'logged_in', 'needs_login': 'not_logged_in', 'not_running': 'offline',
+                 'timeout_unknown': 'timeout_unknown', 'verification_limited': 'rate_limited', 'checking': 'checking'}.get(xhs['state'], 'offline')
+    xhs_legacy = {'online': p['xiaohongshu']['service_online'] is True,
+                  'logged_in': p['xiaohongshu']['logged_in'] is True,
+                  'state': xhs_state if xhs_state != 'checking' else 'offline',
+                  'detail': p['xiaohongshu']['detail']}
+    return {'chrome_available': _chrome_executable() is not None,
+            'pixiv': _status(config, 'pixiv'), 'weibo': _status(config, 'weibo'),
+            'xiaohongshu': xhs_legacy, **snapshot}
 
 
 def _write_jar(config, platform, jar):

@@ -10,6 +10,7 @@ import json
 import os
 import re
 import time
+from datetime import datetime
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 import httpx
@@ -324,14 +325,32 @@ def search_social(source, queries, limit, settings, seeds):
     return dedupe_candidates(results, limit)
 
 
-def service_status():
+def service_status(refresh=False):
+    """Report local adapters, reusing the canonical XHS login probe/cache."""
     result = {}
-    with httpx.Client(trust_env=False, follow_redirects=False, timeout=1) as client:
-        for source in LABELS:
+    try:
+        from art_collector.platform_auth import platform_status_snapshot, data_directory
+        from art_collector.config import Config
+        from pathlib import Path
+        import os
+        root = Path(__file__).resolve().parent / 'art_collector_bundle'
+        config = Config(root=os.environ.get('ART_COLLECTOR_ROOT') or root, data_dir=data_directory())
+        xhs = platform_status_snapshot(config, refresh=refresh)['platforms']['xiaohongshu']
+        result['xiaohongshu'] = {**xhs, 'online': xhs.get('service_online') is True,
+                                 'connected': xhs.get('service_online') is True,
+                                 'login_verified': xhs.get('logged_in', False)}
+    except Exception:
+        result['xiaohongshu'] = {'online': False, 'connected': False, 'logged_in': False,
+                                 'login_verified': False, 'state': 'timeout_unknown',
+                                 'unified_state': 'timeout_unknown', 'checked_at': None,
+                                 'detail': '小红书状态暂时无法确认'}
+    timeout = httpx.Timeout(connect=1.5, read=1.0, write=1.0, pool=1.0)
+    with httpx.Client(trust_env=False, follow_redirects=False, timeout=timeout) as client:
+        for source in ('douyin',):
             row = {"connected": False, "login_verified": False, "detail": "尚未连接本机采集服务"}
             try:
                 origin = service_origin(source)
-                path = "/api/v1/login/status" if source == "xiaohongshu" else "/openapi.json"
+                path = "/openapi.json"
                 with client.stream("GET", origin + path, headers=_headers(source)) as response:
                     if response.status_code != 200:
                         raise SourceError("采集服务未就绪，请检查服务令牌和运行状态")
@@ -341,13 +360,11 @@ def service_status():
                             raise SourceError("采集服务状态响应过大")
                         raw.extend(chunk)
                 data = json.loads(raw)
-                if source == "xiaohongshu":
-                    row["connected"] = isinstance(data, dict) and data.get("success") is True and isinstance(data.get("data"), dict)
-                    row["login_verified"] = row["connected"] and data["data"].get("is_logged_in") is True
-                    row["detail"] = "采集服务已连接，已登录" if row["login_verified"] else "请在小红书采集服务窗口扫码登录"
-                else:
-                    row["connected"] = isinstance(data, dict) and all(p in data.get("paths", {}) for p in ("/douyin/search/general", "/douyin/detail"))
-                    row["detail"] = "采集 API 已连接；平台登录和搜索能力以采集结果为准" if row["connected"] else "服务接口不匹配，需要 TikTokDownloader API"
+                row["connected"] = isinstance(data, dict) and all(p in data.get("paths", {}) for p in ("/douyin/search/general", "/douyin/detail"))
+                row["state"] = "logged_in" if row["connected"] else "offline"
+                row["unified_state"] = row["state"]
+                row["checked_at"] = datetime.now().astimezone().isoformat()
+                row["detail"] = "采集 API 已连接；平台登录和搜索能力以采集结果为准" if row["connected"] else "服务接口不匹配，需要 TikTokDownloader API"
             except SourceError as exc:
                 row["detail"] = str(exc)
             except (httpx.HTTPError, ValueError, TypeError):

@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import threading
+import time
 import uuid
 from pathlib import Path
 from .config import now
@@ -24,6 +26,14 @@ from .auto_screener import auto_screen_candidate
 
 def new_run_id():
     return "run_" + now()[:10].replace("-", "") + "_" + now()[11:16].replace(":", "") + "_" + uuid.uuid4().hex[:8]
+
+
+class AlreadyRunningError(RuntimeError):
+    pass
+
+
+class RunCancelled(RuntimeError):
+    pass
 
 
 class Application:
@@ -70,12 +80,12 @@ class Application:
                 try:
                     breaker.observe(p, entry.get("status", 200), entry.get("page_text", ""))
                     candidate = normalize_capture(entry, run_id)
-                    validate(candidate, self.config.schemas["candidate"])
+                    validate(candidate, self.config.runtime_schema("candidate"))
                     if any(i["candidate_id"] == candidate["candidate_id"] for i in self.storage.candidates()):
                         continue
                     self.storage.save_candidate(candidate)
                     downloader.download(candidate)  # XHS is fetched in the same iteration, never deferred.
-                    validate(candidate, self.config.schemas["candidate"])
+                    validate(candidate, self.config.runtime_schema("candidate"))
                     self.storage.save_candidate(candidate)
                     found.append(candidate)
                 except ComplianceError:
@@ -136,7 +146,7 @@ class Application:
             threshold = EvolutionEngine(self.config).status()["overrides"].get("phash_max_hamming_distance", self.config.pipeline["dedupe_and_variants"]["phash_max_hamming_distance"])
             collapse_variants(passed, threshold)
             for candidate in passed:
-                validate(candidate, self.config.schemas["candidate"])
+                validate(candidate, self.config.runtime_schema("candidate"))
                 self.storage.save_candidate(candidate)
         for candidate, card, review in prepared:
             if candidate["state"] == "variant_resolved":
@@ -222,10 +232,94 @@ class Application:
                     candidate["state"] = "verified"
                     self.storage.save_candidate(candidate)
 
-    def auto_run(self, platforms=None, query="", limit=10, slot="manual", dry_run=False, clients=None, downloader_client=None, vlm_reviewer=None, target_folder_id=""):
+    def auto_run(self, platforms=None, query="", limit=10, slot="manual", dry_run=False, clients=None, downloader_client=None, vlm_reviewer=None, target_folder_id="", candidate_budget=None, strategy="balanced", run_id=None, cancel_event=None, progress_callback=None, _lock_acquired=False):
+        run_id = run_id or new_run_id()
+        if not re.fullmatch(r'[\w-]{1,100}', run_id):
+            raise ValueError('自动采集运行 ID 无效')
+        progress_path = self.config.data_dir / 'runs' / (run_id + '.progress.json')
+        progress_path.parent.mkdir(parents=True, exist_ok=True)
+        progress_lock = threading.Lock()
+        started = now()
+        initial = {'run_id':run_id,'state':'running','stage':'replay','current_platform':None,
+            'funnel':{'discovered':0,'downloaded':0,'inspected':0,'passed':0,'imported_verified':0,
+                      'deduped_known':0,'pending_import':0,'replayed_from_pending':0},
+            'platform_breakdown':[],'started_at':started,'updated_at':started,'finished_at':None,
+            'cancel_requested':False,'result':None}
+        def persist(delta):
+            if progress_callback:
+                progress_callback(delta)
+            else:
+                with progress_lock:
+                    current = json.loads(progress_path.read_text(encoding='utf-8')) if progress_path.is_file() else {}
+                    current.update(delta)
+                    current.update(run_id=run_id, updated_at=now())
+                    atomic_json(progress_path, current)
+        def invoke():
+            try:
+                if not progress_path.is_file():
+                    atomic_json(progress_path, initial)
+                heartbeat_stop = threading.Event()
+                def heartbeat():
+                    while not heartbeat_stop.wait(3):
+                        try:
+                            persist({})
+                        except Exception:
+                            continue
+                heartbeat_thread = threading.Thread(target=heartbeat, name='auto-run-progress-heartbeat', daemon=True)
+                heartbeat_thread.start()
+                try:
+                    result = self._auto_run_impl(platforms, query, limit, slot, dry_run, clients, downloader_client,
+                                                vlm_reviewer, target_folder_id, candidate_budget, strategy, run_id,
+                                                cancel_event, persist)
+                    if progress_callback is None:
+                        persist({'state':'completed','stage':'report','finished_at':now(),'result':result,
+                                 'funnel':result.get('funnel'),'platform_breakdown':result.get('platform_breakdown',[])})
+                    return result
+                except RunCancelled:
+                    if progress_callback is None:
+                        persist({'state':'cancelled','stage':'report','finished_at':now()})
+                    raise
+                except Exception:
+                    if progress_callback is None:
+                        persist({'state':'failed','stage':'report','finished_at':now()})
+                    raise
+                finally:
+                    heartbeat_stop.set()
+                    heartbeat_thread.join(timeout=1)
+            except Exception:
+                raise
+        if _lock_acquired:
+            return invoke()
+        try:
+            with FileLock(self.config.data_dir / '.auto_run.lock'):
+                return invoke()
+        except RuntimeError as exc:
+            if 'Another process holds' in str(exc):
+                raise AlreadyRunningError('已有自动采集任务正在运行') from None
+            raise
+
+    def _auto_run_impl(self, platforms, query, limit, slot, dry_run, clients, downloader_client,
+                       vlm_reviewer, target_folder_id, candidate_budget, strategy, run_id,
+                       cancel_event, progress_callback):
         """Autonomous end-to-end daily run: replay pending, discover, download, screen/classify, and import to Eagle."""
+        deadline = time.monotonic() + 180
+        def stage(name, current_platform=None, extra=None):
+            if cancel_event is not None and cancel_event.is_set():
+                raise RunCancelled('自动采集已按请求停止')
+            if time.monotonic() >= deadline:
+                raise TimeoutError('自动采集超过整体运行时限')
+            if progress_callback:
+                progress_callback({'run_id': run_id, 'state': 'running', 'stage': name,
+                                   'current_platform': current_platform, 'updated_at': now(), **(extra or {})})
+        stage('replay')
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError('每次收图数量应为 1 到 100')
+        if candidate_budget is None:
+            candidate_budget = limit
+        if isinstance(candidate_budget, bool) or not isinstance(candidate_budget, int) or not limit <= candidate_budget <= 100:
+            raise ValueError('候选预算应不小于目标数量且不超过 100')
+        if strategy not in {'balanced', 'priority_fill'}:
+            raise ValueError('未知的平台发现策略')
         target_folder_id = target_folder_id.strip()
         if target_folder_id and not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', target_folder_id):
             raise ValueError('指定的 Eagle 文件夹 ID 无效')
@@ -250,6 +344,7 @@ class Application:
                 except Exception:
                     pass
 
+        stage('discovery')
         existing = self.storage.candidates()
         known_ids = {c["candidate_id"] for c in existing}
         known_urls = {(c.get("source_url", ""), c.get("image_url", "")) for c in existing}
@@ -258,17 +353,65 @@ class Application:
             platforms=platforms,
             query=query,
             limit=limit,
+            candidate_budget=candidate_budget,
+            strategy=strategy,
             known_candidate_ids=known_ids,
             known_url_pairs=known_urls,
             clients=clients,
+            cancel_event=cancel_event,
+            deadline=deadline,
+            progress_callback=lambda platform: progress_callback({'run_id': run_id, 'state': 'running',
+                'stage': 'discovery', 'current_platform': platform, 'updated_at': now()}) if progress_callback else None,
         )
+        deduped_known = int(discovery.get('deduped_known', 0))
 
-        run_id = new_run_id()
+        def progress_snapshot(stage_name):
+            candidates = self.storage.candidates(run_id)
+            ids = {candidate['candidate_id'] for candidate in candidates}
+            cards = [card for card in self.storage.scorecards() if card.get('candidate_id') in ids]
+            card_map = {card.get('candidate_id'): card for card in cards}
+            breakdown = []
+            for row in discovery.get('platform_statuses', []):
+                source = [candidate for candidate in candidates if candidate.get('platform') == row.get('platform')]
+                source_cards = [card_map.get(candidate['candidate_id'], {}) for candidate in source]
+                breakdown.append({'platform':row.get('platform'),'label':row.get('label'),
+                    'attempt_state':row.get('attempt_state','not_reached'),'quota':row.get('quota',0),
+                    'discovered':row.get('found',0),
+                    'downloaded':sum(c.get('download',{}).get('status') == 'downloaded' for c in source),
+                    'inspected':sum(bool(card) for card in source_cards),
+                    'passed':sum(card.get('decision') == 'pass' for card in source_cards),
+                    'imported_verified':sum(c.get('state') == 'verified' for c in source),
+                    'error_code':row.get('reason_code'), 'next_action':None})
+            funnel = {'discovered':len(discovery.get('entries', [])),
+                'downloaded':sum(c.get('download',{}).get('status') == 'downloaded' for c in candidates),
+                'inspected':sum(bool(card_map.get(c['candidate_id'])) for c in candidates),
+                'passed':sum(card_map.get(c['candidate_id'], {}).get('decision') == 'pass' for c in candidates),
+                'imported_verified':sum(c.get('state') == 'verified' for c in candidates),
+                'deduped_known':deduped_known,
+                'pending_import':sum(c.get('state') == 'pending' for c in candidates),
+                'replayed_from_pending':len(replayed_prior)}
+            if progress_callback:
+                progress_callback({'run_id':run_id,'state':'running','stage':stage_name,
+                    'current_platform':None,'funnel':funnel,'platform_breakdown':breakdown,'updated_at':now()})
+            return funnel, breakdown
+
+        stage('download', extra={'funnel':{'discovered':len(discovery.get('entries',[])),
+            'downloaded':0,'inspected':0,'passed':0,'imported_verified':0,
+            'deduped_known':deduped_known,'pending_import':0,'replayed_from_pending':len(replayed_prior)},
+            'platform_breakdown':[{'platform':r.get('platform'),'label':r.get('label'),
+                'attempt_state':r.get('attempt_state','not_reached'),'quota':r.get('quota',0),
+                'discovered':r.get('found',0),'downloaded':0,'inspected':0,'passed':0,
+                'imported_verified':0,'error_code':r.get('reason_code'),'next_action':None}
+                for r in discovery.get('platform_statuses',[])]})
         breaker = PlatformCircuitBreaker()
         downloader = Downloader(self.config.data_dir / "staging" / run_id, breaker, client=downloader_client)
         found, errors = [], []
         with FileLock(self.config.data_dir / ".collect.lock"):
             for entry in discovery["entries"]:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RunCancelled('自动采集已按请求停止')
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('自动采集超过整体运行时限')
                 p = entry.get("platform", "manual")
                 if p in breaker.halted_platforms:
                     continue
@@ -276,13 +419,18 @@ class Application:
                 try:
                     breaker.observe(p, entry.get("status", 200), entry.get("page_text", ""))
                     candidate = normalize_capture(entry, run_id)
-                    validate(candidate, self.config.schemas["candidate"])
+                    validate(candidate, self.config.runtime_schema("candidate"))
                     if candidate["candidate_id"] in known_ids:
+                        deduped_known += 1
                         continue
                     known_ids.add(candidate["candidate_id"])
+                    # `limit` caps actual downloads and downstream accepted items;
+                    # discovery can still use the larger, explicit candidate pool.
+                    if len(found) >= limit:
+                        continue
                     self.storage.save_candidate(candidate)
                     downloader.download(candidate)
-                    validate(candidate, self.config.schemas["candidate"])
+                    validate(candidate, self.config.runtime_schema("candidate"))
                     self.storage.save_candidate(candidate)
                     found.append(candidate)
                 except ComplianceError:
@@ -295,12 +443,21 @@ class Application:
                         candidate["state"] = "failed"
                         candidate["download"]["status"] = "failed"
                         self.storage.save_candidate(candidate)
-                    errors.append({"platform": p, "error": type(error).__name__})
+                    if getattr(error, 'error', None):
+                        errors.append({**error.error, "platform": p})
+                    else:
+                        errors.append({"error_code": "candidate_processing_error", "failed_stage": "download", "platform": p,
+                                       "user_message": "候选图片未能完成下载处理。", "recoverable": True,
+                                       "next_action": "检查来源地址和网络后重试。", "run_id": run_id,
+                                       "technical_detail": type(error).__name__})
                 except Exception as error:
                     if candidate:
                         candidate["state"] = "failed"
                         self.storage.save_candidate(candidate)
-                    errors.append({"platform": p, "error": type(error).__name__})
+                    errors.append({"error_code": "candidate_processing_error", "failed_stage": "download", "platform": p,
+                                   "user_message": "候选图片未能完成下载处理。", "recoverable": True,
+                                   "next_action": "检查来源地址和网络后重试。", "run_id": run_id,
+                                   "technical_detail": type(error).__name__})
 
             if discovery.get("inbox_consumed") and not dry_run:
                 inbox_path = Path(discovery["inbox_path"])
@@ -311,48 +468,125 @@ class Application:
             for candidate in found:
                 self.storage.save_candidate(candidate)
             compliance = breaker.compliance_status()
+            platform_statuses = discovery.get('platform_statuses', [])
+            for row in platform_statuses:
+                if not row.get('attempted'):
+                    continue
+                source_candidates = [c for c in self.storage.candidates(run_id) if c.get('platform') == row.get('platform')]
+                row['downloaded'] = sum(c.get('download', {}).get('status') == 'downloaded' for c in source_candidates)
+                row['imported'] = 0
+                failed_downloads = sum(c.get('download', {}).get('status') == 'failed' for c in source_candidates)
+                if failed_downloads and row['status'] == 'ok':
+                    row['status'] = 'error'
+                    row['reason_code'] = 'download_failed'
+                    row['attempt_state'] = 'attempted_failed'
+                    row['note'] = '部分候选图片未能下载' if row['downloaded'] else '该来源发现候选，但下载未成功'
+            for row in platform_statuses:
+                if row.get('attempted') and row.get('status') in {'network_error', 'skipped_auth', 'rate_limited', 'error'}:
+                    if not any(e.get('error_code') == row.get('reason_code') and e.get('failed_stage') == 'discovery' and e.get('platform') == row.get('platform') for e in errors):
+                        errors.append({"error_code": row.get('reason_code') or row['status'], "failed_stage": "discovery",
+                                       "user_message": str(row.get('note') or '平台来源暂时无法访问')[:240],
+                                       "recoverable": True,
+                                       "next_action": "检查平台登录、服务状态或网络后重试。",
+                                       "run_id": run_id, "platform": row.get('platform'),
+                                       "technical_detail": row.get('reason_code') or row['status']})
             atomic_json(
                 self.config.data_dir / "runs" / (run_id + ".json"),
                 {
                     "compliance": compliance,
                     "errors": errors,
                     "schedule_slot": slot,
-                    "platform_statuses": discovery["platform_statuses"],
+                    "platform_statuses": platform_statuses,
                     "target_folder_id": target_folder_id,
                     "target_folder_name": target_folder_name,
+                    "candidate_budget": candidate_budget,
+                    "strategy": strategy,
+                    "dry_run": dry_run,
                 },
             )
 
+        progress_snapshot('screening')
+        stage('screening')
         reviews = []
         meta_by_id = discovery["meta_by_id"]
         for candidate in found:
-            reviews.append(
-                auto_screen_candidate(
-                    candidate,
-                    self.config,
-                    meta=meta_by_id.get(candidate["candidate_id"]),
-                    vlm_reviewer=vlm_reviewer,
-                )
-            )
+            if cancel_event is not None and cancel_event.is_set():
+                raise RunCancelled('自动采集已按请求停止')
+            if time.monotonic() >= deadline:
+                raise TimeoutError('自动采集超过整体运行时限')
+            try:
+                reviews.append(auto_screen_candidate(candidate, self.config,
+                                                     meta=meta_by_id.get(candidate["candidate_id"]),
+                                                     vlm_reviewer=vlm_reviewer))
+            except Exception as error:
+                candidate['state'] = 'failed'
+                self.storage.save_candidate(candidate)
+                errors.append({"error_code": "screen_failed", "failed_stage": "screen", "platform": candidate.get('platform'),
+                               "user_message": "已下载图片未能完成自动筛选。", "recoverable": True,
+                               "next_action": "保留本地原图后，可检查筛选器并重新运行。", "run_id": run_id,
+                               "technical_detail": type(error).__name__})
         review_by_id = {r["candidate_id"]: r for r in reviews}
-        score_res = self.score(run_id, reviews) if reviews else {"run_id": run_id, "scorecards": [], "passed": 0}
+        try:
+            score_res = self.score(run_id, reviews) if reviews else {"run_id": run_id, "scorecards": [], "passed": 0}
+        except Exception as error:
+            score_res = {"run_id": run_id, "scorecards": [], "passed": 0}
+            errors.append({"error_code": "screen_failed", "failed_stage": "screen",
+                           "user_message": "图片检查结果无法写入筛选记录。", "recoverable": True,
+                           "next_action": "检查本机数据目录权限和筛选配置后重试。", "run_id": run_id,
+                           "technical_detail": type(error).__name__})
         card_by_id = {c["candidate_id"]: c for c in score_res.get("scorecards", [])}
         if target_folder_id:
             for candidate in self.storage.candidates(run_id):
                 card = card_by_id.get(candidate['candidate_id'], {})
-                if card.get('decision') != 'pass':
-                    continue
                 candidate['target_folder'] = {'folder_code': '00', 'folder_id': target_folder_id, 'folder_name': target_folder_name}
-                card['classification'].update(primary_folder_code='00', primary_folder_id=target_folder_id)
-                validate(candidate, self.config.schemas['candidate'])
-                validate(card, self.config.schemas['score'])
+                if card.get('decision') == 'pass' and isinstance(card.get('classification'), dict):
+                    card['classification'].update(primary_folder_code='00', primary_folder_id=target_folder_id)
+                    validate(card, self.config.schemas['score'])
+                    self.storage.save_record('scorecards', card['score_id'], card)
+                validate(candidate, self.config.runtime_schema('candidate'))
                 self.storage.save_candidate(candidate)
-                self.storage.save_record('scorecards', card['score_id'], card)
 
+        progress_snapshot('import')
+        stage('import')
         import_res = {"status": "skipped", "replayed_queue_ids": []}
         if not dry_run and any(c["state"] in ("variant_resolved", "pending") for c in self.storage.candidates(run_id)):
-            import_res = self.import_run(run_id)
+            try:
+                import_res = self.import_run(run_id)
+            except ImportVerificationError as error:
+                errors.append({"error_code": "import_verification_failed", "failed_stage": "import",
+                               "user_message": "Eagle 入库数量核验未通过。", "recoverable": True,
+                               "next_action": "检查 Eagle 连接和目标合集后重试补导。", "run_id": run_id,
+                               "technical_detail": "count_verification_mismatch"})
+                import_res = {"status": "failed", "replayed_queue_ids": []}
+            except Exception as error:
+                errors.append({"error_code": "import_failed", "failed_stage": "import",
+                               "user_message": "筛选通过的图片未能写入 Eagle。", "recoverable": True,
+                               "next_action": "检查 Eagle 是否运行以及目标合集是否可用。", "run_id": run_id,
+                               "technical_detail": type(error).__name__})
+                import_res = {"status": "failed", "replayed_queue_ids": []}
 
+        run_status_path = self.config.data_dir / "runs" / (run_id + ".json")
+        run_status = json.loads(run_status_path.read_text(encoding="utf-8")) if run_status_path.exists() else {}
+        run_candidates = self.storage.candidates(run_id)
+        platform_statuses = run_status.get('platform_statuses', [])
+        global_screen_failure = any(e.get('failed_stage') == 'screen' and not e.get('platform') for e in errors)
+        for row in platform_statuses:
+            if not row.get('attempted'):
+                continue
+            source_candidates = [c for c in run_candidates if c.get('platform') == row.get('platform')]
+            row['downloaded'] = sum(c.get('download', {}).get('status') == 'downloaded' for c in source_candidates)
+            row['imported'] = sum(c.get('state') == 'verified' for c in source_candidates)
+            if (global_screen_failure and row['downloaded']) or any(e.get('failed_stage') == 'screen' and e.get('platform') == row.get('platform') for e in errors):
+                row['status'] = 'error'
+                row['reason_code'] = 'screen_failed'
+                row['attempt_state'] = 'attempted_failed'
+                row['note'] = '图片下载成功，但筛选阶段失败'
+        run_status.update(errors=errors, platform_statuses=platform_statuses, deduped_known=deduped_known,
+                          candidate_budget=candidate_budget, strategy=strategy, dry_run=dry_run)
+        atomic_json(run_status_path, run_status)
+
+        progress_snapshot('verification')
+        stage('verification')
         report_res = self.report(run_id)
         manifest_path = Path(report_res["manifest_path"])
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -404,20 +638,31 @@ class Application:
             except Exception:
                 pass
 
+        stage('report')
         return {
             "run_id": run_id,
             "target_folder_id": target_folder_id,
             "target_folder_name": target_folder_name,
+            "target_folder": {"folder_id": target_folder_id, "folder_name": target_folder_name},
             "status": manifest["status"],
             "totals": manifest["totals"],
             "replayed_prior_ids": replayed_prior,
-            "platform_statuses": discovery["platform_statuses"],
+            "platform_statuses": manifest.get("platform_statuses", []),
             "folder_deltas": list(folder_deltas.values()),
             "imported_items": imported_items,
             "eagle_counts": eagle_counts,
             "import_status": import_res.get("status"),
             "import_verification": manifest.get("import_verification", {}),
             "errors": errors,
+            "outcome": manifest.get("outcome"),
+            "no_new_reason": manifest.get("no_new_reason"),
+            "platform_breakdown": manifest.get("platform_breakdown", []),
+            "structured_errors": manifest.get("structured_errors", []),
+            "degraded": manifest.get("degraded", False),
+            "empty_reason": manifest.get("no_new_reason"),
+            "funnel": manifest.get("funnel"),
+            "candidate_budget": candidate_budget,
+            "strategy": strategy,
             "compliance_status": compliance,
             "manifest_path": report_res["manifest_path"],
             "report_path": report_res["report_path"],

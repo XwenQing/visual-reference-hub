@@ -168,7 +168,7 @@ def windows_artifacts(data, config, art_collector_data=None):
     add(action, 'Command', 'wscript.exe')
     add(action, 'Arguments', '//B //Nologo "' + safe_cmd(directory / 'run-hub.vbs') + '"')
     add(action, 'WorkingDirectory', str(ROOT))
-    xml = '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(task, encoding='unicode')
+    xml = '<?xml version="1.0" encoding="UTF-16"?>\n' + ET.tostring(task, encoding='unicode')
     return {'run-hub.cmd': cmd, 'run-hub.vbs': vbs, 'service-task.xml': xml}
 
 
@@ -259,7 +259,7 @@ def install_windows(data, config, art_collector_data=None):
     try:
         for name, content in artifacts.items():
             # WScript reads Unicode scripts as UTF-16 with a BOM, not UTF-8.
-            atomic_text(directory / name, content, encoding='utf-16' if name.endswith('.vbs') else 'utf-8')
+            atomic_text(directory / name, content, encoding='utf-16' if name.endswith(('.vbs', '.xml')) else 'utf-8')
         windows_task('install', directory / 'service-task.xml')
         windows_task('start')
         health = wait_ready()

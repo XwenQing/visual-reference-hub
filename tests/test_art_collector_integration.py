@@ -437,11 +437,12 @@ async function api(path, options) {
   assert.match($('daily-eagle').textContent, /✓ Eagle 已连接 · 画师日更 8 个分类目录已就绪/);
   assert.equal($('daily-init').hidden, true);
   assert.equal($('daily-replay').hidden, true);
-  assert.equal($('daily-pending').textContent, '暂存队列为空，全部已同步');
+  assert.equal($('daily-pending').textContent, '暂无待补导图片');
   const harvest = $('daily-runs').textContent;
-  for (const label of ['已查看 5 张', '精选入库 5 张', '拦截杂图 0 张', '待补导 0 张', '已入库 · 部分需留意', '00 待分类', '07 平面与运营']) assert.ok(harvest.includes(label), label);
+  for (const label of ['发现候选 5 张', '下载成功 0 张', '原图已审 0 张', '筛选通过 0 张', '入库核验 5 张', '拦截杂图 0 张', '待补导 0 张', '部分成功（旧记录异常）', '00 待分类', '07 平面与运营']) assert.ok(harvest.includes(label), label);
+  assert.ok(!harvest.includes('已查看'));
   for (const raw of ['aborted_error', 'discovered', '{']) assert.ok(!harvest.includes(raw));
-  assert.equal(dailyRunLabel({status:'aborted_error', totals:{imported:0}}), '需留意');
+  assert.equal(dailyRunLabel({status:'aborted_error', totals:{imported:0}}), '执行失败');
   assert.equal(dailyRunLabel({status:'completed'}), '已完成');
   assert.equal(dailyRunLabel({status:'completed_with_pending'}), '等待补导');
   status = {...status, eagle: {online:false, folders_complete:false}, pending_count:3};
@@ -470,6 +471,209 @@ async function api(path, options) {
   assert.ok(!$('daily-status').textContent.includes('sqlite'));
   assert.equal($('daily-debug-output').textContent, 'sqlite error');
   runs = []; await loadDaily(); assert.match($('daily-runs').textContent, /还没有收图记录/);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+'''
+    result = subprocess.run([node, '-e', script], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_v0191_daily_6zone_funnel_outcomes_diff_preflight_and_async_cancel():
+    """Verify v0.19.1 6-zone behaviors: 5-stage funnel, strict outcomes, schedule diff, M1 states, preflight, async poll/cancel, and zero-sample gate."""
+    import shutil
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node is required for frontend behavior checks')
+    source = (ROOT / 'static/app.js').read_text()
+    daily = source[source.index('  function renderDailyView()'):source.index('  function showCollectionsHome()')]
+    helper = source[source.index('  function node('):source.index('  function safeUrl(')]
+    script = r'''
+const assert = require('node:assert/strict');
+class Element {
+  constructor() { this.children = []; this.hidden = false; this.disabled = false; this.checked = false; this.attrs = {}; this.handlers = {}; this.dataset = {}; this.value = ''; this.ownText = ''; this.className = ''; }
+  set textContent(value) { this.ownText = String(value); this.children = []; }
+  get textContent() { return this.ownText + this.children.map(c => c.textContent).join(' '); }
+  append(...items) { this.children.push(...items); }
+  replaceChildren(...items) { this.ownText = ''; this.children = items; }
+  setAttribute(key, value) { this.attrs[key] = value; }
+  addEventListener(key, handler) { this.handlers[key] = handler; }
+  replaceWith(value) { this.replacement = value; }
+}
+const fields = new Map();
+const $ = id => { if (!fields.has(id)) fields.set(id, new Element()); return fields.get(id); };
+const document = {createElement: () => new Element(), activeElement: null, querySelectorAll: () => [], querySelector: () => null};
+const list = value => Array.isArray(value) ? value : [];
+const string = value => value == null ? '' : String(value);
+const requests = [];
+let pollCount = 0;
+let cancelSent = false;
+let resolveFirstPoll;
+const firstPoll = new Promise(resolve => { resolveFirstPoll = resolve; });
+const statusPayload = {
+  eagle: {online: true, folders_complete: true},
+  pending_count: 0,
+  checked_at: '2026-12-04T12:00:00+08:00',
+  platforms: {
+    artstation: {platform: 'artstation', label: 'ArtStation', access_mode: 'anonymous', state: 'online', detail: '可匿名访问', checked_at: '2026-12-04T12:00:00+08:00'},
+    pinterest: {platform: 'pinterest', label: 'Pinterest', access_mode: 'anonymous', state: 'online', detail: '可匿名访问', checked_at: '2026-12-04T12:00:00+08:00'},
+    x_twitter: {platform: 'x_twitter', label: 'X / Twitter', access_mode: 'anonymous', state: 'online', detail: '公开接口可能限流', checked_at: '2026-12-04T12:00:00+08:00'},
+    pixiv: {platform: 'pixiv', label: 'Pixiv', access_mode: 'dedicated_chrome', state: 'needs_login', detail: '尚未登录', checked_at: '2026-12-04T12:00:00+08:00'},
+    weibo: {platform: 'weibo', label: '微博', access_mode: 'qr_login', state: 'logged_in', detail: '已保存会话', checked_at: '2026-12-04T12:00:00+08:00'},
+    xiaohongshu: {platform: 'xiaohongshu', label: '小红书', access_mode: 'local_service', state: 'timeout_unknown', detail: '检测超时', checked_at: '2026-12-04T12:00:00+08:00'},
+  },
+  schedule: {
+    times: ['09:00', '21:00'],
+    platforms: ['artstation', 'pinterest'],
+    limit: 12,
+    target_folder_id: '',
+    query: '',
+    installed: true,
+    defaults: {limit: 12, platforms: ['artstation', 'pinterest']},
+    os_health: {
+      health: 'degraded',
+      checked_at: '2026-12-04T12:00:00+08:00',
+      os_task: {queried: true, exists: true, enabled: true, state: 'Ready', next_run_at: '2026-12-04T21:00:00+08:00', last_result_code: 8, last_result_meaning: 'download_failed'},
+      last_business_run: {run_id: 'run_win_1', outcome: 'download_failed', finished_at: '2026-12-04T11:01:00+08:00'},
+      dependencies: {workbench_service: 'missing', xiaohongshu: 'timeout_unknown'},
+    },
+  },
+  observatory: {platform_yield: [], seed_leaderboard: [], drift: {pass_rate: 0, alerts: []}, preferences: {total_feedback: 0}, recent_events: []},
+};
+const runsPayload = {
+  runs: [{
+    run_id: 'run_win_1',
+    status: 'aborted_error',
+    outcome: 'download_failed',
+    funnel: {discovered: 50, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0, deduped_known: 2, pending_import: 0, replayed_from_pending: 0},
+    totals: {discovered: 50, imported: 0, rejected: 0, queued_pending: 0},
+    platform_breakdown: [
+      {platform: 'artstation', label: 'ArtStation', attempt_state: 'attempted_ok', quota: 25, discovered: 14, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0},
+      {platform: 'weibo', label: '微博', attempt_state: 'not_reached', quota: 12, discovered: 0, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0},
+    ],
+    structured_errors: [{
+      error_code: 'download_fake_ip_blocked',
+      failed_stage: 'download',
+      platform: 'pixiv',
+      message: '下载地址被解析到代理 Fake-IP 段，已按安全策略拦截',
+      recoverable: true,
+      retryable: true,
+      next_action: {kind: 'network_diagnostic', label: '运行下载链路预检', zone: 'D'},
+      count: 36,
+      sample_host: 'i.pximg.net',
+      run_id: 'run_win_1',
+    }],
+  }],
+};
+async function api(path, options) {
+  const body = options && options.body ? JSON.parse(options.body) : null;
+  requests.push({path, body});
+  if (path.endsWith('/status')) return statusPayload;
+  if (path.endsWith('/runs')) return runsPayload;
+  if (path.endsWith('/download/preflight')) {
+    return {
+      checked_at: '2026-12-04T12:01:00+08:00',
+      network_mode: 'fake_ip_tun',
+      proxy_env_detected: true,
+      fake_ip_policy: 'allowlist',
+      hosts: [{platform: 'pixiv', host: 'i.pximg.net', resolved_class: 'fake_ip', verdict: 'ok_fake_ip_allowlisted', error_code: null}],
+      summary: {ok: true, error_code: null, message: '下载链路预检通过', next_action: null},
+    };
+  }
+  if (path.endsWith('/schedule/health?refresh=1')) {
+    return {...statusPayload.schedule.os_health, health: 'healthy'};
+  }
+  if (path.endsWith('/auto-run/start')) {
+    return {run_id: 'run_async_1', state: 'queued', poll_url: '/api/art-collector/auto-run/run_async_1'};
+  }
+  if (path.endsWith('/auto-run/run_async_1/cancel')) {
+    cancelSent = true;
+    return {run_id: 'run_async_1', state: 'running', stage: 'download', cancel_requested: true};
+  }
+  if (path.endsWith('/auto-run/run_async_1')) {
+    pollCount += 1;
+    if (pollCount === 1) resolveFirstPoll();
+    if (!cancelSent) {
+      return {run_id: 'run_async_1', state: 'running', stage: 'download', current_platform: 'pixiv', funnel: {discovered: 12, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0}};
+    }
+    return {
+      run_id: 'run_async_1',
+      state: 'cancelled',
+      stage: 'report',
+      result: {
+        run_id: 'run_async_1',
+        outcome: 'cancelled',
+        status: 'aborted_error',
+        funnel: {discovered: 12, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0, deduped_known: 0, pending_import: 0, replayed_from_pending: 0},
+        platform_breakdown: [{platform: 'pixiv', label: 'Pixiv', attempt_state: 'cancelled', quota: 12, discovered: 12, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0}],
+        structured_errors: runsPayload.runs[0].structured_errors,
+        imported_items: [],
+      },
+    };
+  }
+  return {};
+}
+''' + helper + daily + r'''
+(async () => {
+  // Make polling instantaneous in unit test
+  const origSetTimeout = global.setTimeout;
+  global.setTimeout = (fn) => origSetTimeout(fn, 5);
+  $('daily-src-artstation').checked = true;
+  $('daily-src-pinterest').checked = true;
+  $('daily-src-pixiv').checked = true;
+  $('daily-collect-limit').value = '50';
+  await loadDaily();
+
+  // 1. Canonical default limit 12 & diff banner detected (50 vs 12, 3 platforms vs 2)
+  assert.equal(dailyDefaultLimit(), 12);
+  assert.equal($('daily-schedule-diff').hidden, false);
+  assert.match($('daily-schedule-diff-text').textContent, /本次 50 vs 定时 12/);
+
+  // 2. 5-stage funnel & strict outcome & structured error & platform breakdown in Card 3
+  const runsText = $('daily-runs').textContent;
+  for (const text of ['下载失败', '发现候选 50 张', '下载成功 0 张', '原图已审 0 张', '筛选通过 0 张', '入库核验 0 张', '已知去重 2 张', 'Fake-IP', '未轮到']) {
+    assert.ok(runsText.includes(text), text);
+  }
+  assert.ok(!runsText.includes('已查看'));
+
+  // 3. Zero-sample observatory gate (never "指标稳定")
+  assert.match($('daily-evo-drift').textContent, /尚无足够样本/);
+  assert.ok(!$('daily-evo-drift').textContent.includes('指标稳定'));
+
+  // 4. Unified M1 platform cards (including timeout_unknown!)
+  const cardsText = $('daily-platform-cards').textContent;
+  assert.ok(cardsText.includes('检测超时（状态未知）'));
+  assert.ok(cardsText.includes('待登录'));
+  assert.ok(cardsText.includes('可直连'));
+
+  // 5. Real OS schedule health rendering
+  assert.match($('daily-schedule-health-pill').textContent, /部分依赖异常/);
+  assert.match($('daily-schedule-health-details').textContent, /系统退出码：8（下载失败）/);
+  await loadScheduleHealth(true);
+  assert.match($('daily-schedule-health-pill').textContent, /系统任务正常/);
+
+  // 6. Download preflight
+  await runDailyPreflight();
+  assert.equal($('daily-preflight-box').hidden, false);
+  assert.match($('daily-preflight-summary').textContent, /Fake-IP/);
+  assert.match($('daily-preflight-hosts').textContent, /i\.pximg\.net/);
+
+  // 7. Strict outcome summary: download_failed never falls into "暂无新图"
+  const dlSummary = formatDailyCollectOutcome({outcome: 'download_failed', funnel: {discovered: 50, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0}});
+  assert.match(dlSummary, /下载失败/);
+  assert.ok(!dlSummary.includes('暂无新图'));
+  const noNewSummary = formatDailyCollectOutcome({outcome: 'no_new_items', no_new_reason: 'all_known_duplicates', degraded: true, funnel: {discovered: 5, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0}});
+  assert.match(noNewSummary, /已收录去重/);
+  assert.match(noNewSummary, /部分已选平台访问异常/);
+
+  // 8. Async auto-run start -> poll -> cancel (deterministic barrier, zero timer race)
+  const runPromise = runDailyCollect();
+  await firstPoll;
+  await cancelDailyRun();
+  const finalMsg = await runPromise;
+  assert.equal(cancelSent, true);
+  assert.ok(pollCount >= 2);
+  assert.match(finalMsg, /已取消/);
+  assert.equal($('daily-live-progress').hidden, true);
+  global.setTimeout = origSetTimeout;
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
     result = subprocess.run([node, '-e', script], capture_output=True, text=True)

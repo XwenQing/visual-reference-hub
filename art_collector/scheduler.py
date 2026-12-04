@@ -88,7 +88,7 @@ def schedule(config_path, times, os_name="auto", dry_run=False, output_dir=None,
         add(action, "Command", "cmd.exe")
         add(action, "Arguments", '/d /s /c ""' + str(wrapper) + '""')
         add(action, "WorkingDirectory", str(root))
-        artifact = '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(task, encoding="unicode")
+        artifact = '<?xml version="1.0" encoding="UTF-16"?>\n' + ET.tostring(task, encoding="unicode")
         path = Path(output_dir or data_dir) / "art-collector-task.xml"
         commands = [["schtasks", "/Create", "/TN", LABEL, "/XML", str(path), "/F"]]
     result = {"dry_run": dry_run, "os": target, "times": times, "timezone": "Asia/Shanghai", "artifact_path": str(path), "artifact": artifact, "commands": commands, "config_path": str(config_path), "capture_input": str(data_dir / "inbox/session.json"), "notes": ["Scheduled runs execute auto-run to discover, screen, classify, and import into Eagle (00-07).", "macOS: regenerate schedule after host timezone/DST changes; computer must be awake and user logged in."]}
@@ -110,7 +110,7 @@ def schedule(config_path, times, os_name="auto", dry_run=False, output_dir=None,
         if target != native and runner is None:
             raise ValueError("Cannot install another OS schedule; use --dry-run")
         data_dir.mkdir(parents=True, exist_ok=True)
-        atomic_text(path, artifact)
+        atomic_text(path, artifact, encoding='utf-16' if target == 'windows' else 'utf-8')
         if target == "windows":
             atomic_text(wrapper, wrapper_content)
         execute = runner or subprocess.run

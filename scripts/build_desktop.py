@@ -18,7 +18,7 @@ import tarfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.19.0'
+VERSION = '0.19.1'
 PYTHON_VERSION = '3.12.13'
 PYTHON_RELEASE = '20260807'
 SOURCES = (

@@ -3848,3 +3848,60 @@ legend{padding:0}
 @media(max-width:640px){
   .onboarding-checklist{grid-template-columns:1fr}
 }
+
+/* ==================== v0.19.1 6-Zone Structural Layout (Minimal, Zero Redesign) ==================== */
+.daily-zone-header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 8px}
+.daily-zone-head{margin:0;font-size:13px;font-weight:700;color:var(--ink)}
+.daily-zone-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.daily-zone-actions .button{min-height:32px;padding:4px 10px;font-size:12px}
+.daily-platform-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.daily-platform-card{padding:8px 10px;border:1px solid var(--line-strong);border-radius:2px;background:var(--surface-alt);display:grid;gap:4px;min-width:0}
+.daily-platform-card.is-ok{border-color:#059669}
+.daily-platform-card.is-warn{border-color:#D97706}
+.daily-platform-card.is-error{border-color:#DC2626}
+.daily-platform-card-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.daily-platform-card-top b{font-size:12px;color:var(--ink)}
+.daily-state-pill{font-family:var(--font-mono);font-size:10px;font-weight:700;padding:2px 6px;border-radius:1px;background:var(--surface);border:1px solid var(--line-strong);color:var(--ink);white-space:nowrap}
+.daily-state-pill.is-ok{background:#ECFDF5;border-color:#6EE7B7;color:#047857}
+.daily-state-pill.is-warn{background:#FFFBEB;border-color:#FCD34D;color:#B45309}
+.daily-state-pill.is-error{background:#FEF2F2;border-color:#FCA5A5;color:#B91C1C}
+.daily-platform-detail,.daily-platform-meta{font-size:11px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
+.daily-preflight-box{margin-top:10px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:2px;background:var(--surface-alt);display:grid;gap:8px}
+.daily-preflight-hosts{display:flex;flex-wrap:wrap;gap:6px}
+.daily-preflight-host{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line-strong);border-radius:2px;background:var(--surface);font-size:11px}
+.daily-preflight-host.is-ok{border-color:#6EE7B7;background:#ECFDF5;color:#047857}
+.daily-preflight-host.is-warn{border-color:#FCA5A5;background:#FEF2F2;color:#B91C1C}
+.daily-schedule-diff{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 10px;padding:8px 12px;border:1px solid #D97706;border-left:3px solid #D97706;border-radius:2px;background:#FFFBEB;font-size:12px;color:var(--ink)}
+.daily-schedule-diff-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.daily-schedule-diff-actions .button{min-height:30px;padding:4px 10px;font-size:12px}
+.daily-run-cta-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.daily-live-progress{margin:10px 0;padding:12px;border:1.5px solid var(--ink);border-radius:2px;background:var(--surface-alt);display:grid;gap:8px}
+.daily-live-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.daily-live-head b{font-size:13px;color:var(--ink)}
+.daily-stats-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.daily-funnel-extras{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px}
+.daily-meta-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:2px;border:1px solid var(--line-strong);background:var(--surface-alt);font-family:var(--font-mono);font-size:11px;color:var(--ink)}
+.daily-error-list,.daily-breakdown-list{display:grid;gap:8px;margin:10px 0}
+.daily-error-row{padding:10px 12px;border:1px solid #FCA5A5;border-left:3px solid #DC2626;border-radius:2px;background:#FEF2F2;display:grid;gap:6px}
+.daily-error-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.daily-error-msg{margin:0;font-size:12px;color:#991B1B}
+.daily-breakdown-row{padding:8px 10px;border:1px solid var(--line-strong);border-radius:2px;background:var(--surface-alt);display:grid;gap:4px}
+.daily-breakdown-row.is-warn{border-color:#F59E0B;background:#FFFBEB}
+.daily-breakdown-main{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
+.daily-breakdown-counts{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+.daily-schedule-health{margin-bottom:12px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:2px;background:var(--surface-alt)}
+.daily-health-details{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.daily-health-pill{margin-left:8px;padding:2px 6px;font-style:normal;font-family:var(--font-mono);font-size:10px;font-weight:700;border-radius:2px;border:1px solid var(--line-strong);background:var(--surface-alt);color:var(--ink)}
+.daily-health-pill.is-healthy{border-color:#6EE7B7;background:#ECFDF5;color:#047857}
+.daily-health-pill.is-degraded,.daily-health-pill.is-unknown{border-color:#FCD34D;background:#FFFBEB;color:#B45309}
+.daily-health-pill.is-failing,.daily-health-pill.is-not_installed{border-color:#FCA5A5;background:#FEF2F2;color:#B91C1C}
+.onboarding-stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.onboarding-stage-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line-strong);border-radius:2px;background:var(--surface);font-size:11px}
+.onboarding-stage-row.is-ok{border-color:#6EE7B7;background:#ECFDF5}
+.onboarding-stage-row.is-failed{border-color:#FCA5A5;background:#FEF2F2}
+.onboarding-stage-badge{font-family:var(--font-mono);font-size:10px;font-weight:700;padding:1px 6px;border-radius:1px;background:var(--ink);color:var(--yellow)}
+.onboarding-stage-row.is-ok .onboarding-stage-badge{background:#059669;color:#FFFFFF}
+.onboarding-stage-row.is-failed .onboarding-stage-badge{background:#DC2626;color:#FFFFFF}
+@media(max-width:760px){
+  .daily-platform-cards,.daily-stats-5,.onboarding-stages{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

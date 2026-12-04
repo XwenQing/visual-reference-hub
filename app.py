@@ -39,7 +39,7 @@ from pydantic import AliasChoices, BaseModel, Field, PrivateAttr, field_validato
 from precision_search import PrecisionOptions
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.19.0"
+VERSION = "0.19.1"
 DATA = Path(os.getenv("REFERENCE_HUB_DATA", str(ROOT / "data"))).resolve()
 DATA.mkdir(parents=True, exist_ok=True)
 LOCK = threading.RLock()
@@ -1184,7 +1184,7 @@ app.include_router(art_collector_router)
 
 
 @app.get('/api/onboarding/status')
-def onboarding_status():
+def onboarding_status(refresh: bool = False):
     from art_collector.config import Config, DEFAULT_AUTO_RUN
     from art_collector import platform_auth
     from art_collector_routes import _public, schedule_status
@@ -1202,7 +1202,7 @@ def onboarding_status():
         config = Config(root=os.environ.get('ART_COLLECTOR_ROOT') or ROOT / 'art_collector_bundle',
                         data_dir=platform_auth.data_directory())
         schedule = schedule_status(config)
-        value = platform_auth.get_all_status(config)
+        value = platform_auth.get_all_status(config, refresh=refresh)
         auth = {'pixiv_logged_in': bool(value.get('pixiv', {}).get('logged_in')),
                 'weibo_logged_in': bool(value.get('weibo', {}).get('logged_in')),
                 'xhs_online': bool(value.get('xiaohongshu', {}).get('online')),
@@ -1212,6 +1212,9 @@ def onboarding_status():
     return _public({'version': VERSION, 'os': native, 'root_dir': str(ROOT),
                     'python_executable': sys.executable, 'mcp_entry': str(ROOT / 'reference_mcp.py'),
                     'codex_cli': codex_readiness(ROOT, sys.executable), 'eagle': eagle, 'auth': auth,
+                    'platform_status': value if 'value' in locals() else {},
+                    'platforms': (value.get('platforms', {}) if 'value' in locals() else {}),
+                    'checked_at': (value.get('checked_at') if 'value' in locals() else None),
                     'schedule': schedule, 'github_repo': REPO_URL,
                     'install_commands': {
                         'windows_ps1': 'irm https://raw.githubusercontent.com/XwenQing/visual-reference-hub/main/scripts/install.ps1 | iex',
@@ -1219,7 +1222,7 @@ def onboarding_status():
 
 
 @app.get("/api/status")
-def status():
+def status(refresh: bool = False):
     from ai_engine import ai_status
     import api_settings
     config = api_settings.public_config()
@@ -1240,13 +1243,23 @@ def status():
             browser["detail"] = "专用花瓣浏览器不可用；请打开已登录的 9335 浏览器"
     try:
         from social_collectors import service_status as social_status
-        social = social_status()
+        social = social_status(refresh=refresh)
     except Exception:
         social = {}
+    try:
+        from art_collector.config import Config
+        from art_collector import platform_auth
+        platform_config = Config(root=os.environ.get('ART_COLLECTOR_ROOT') or ROOT / 'art_collector_bundle',
+                                 data_dir=platform_auth.data_directory())
+        platform_status = platform_auth.get_all_status(platform_config, refresh=refresh)
+    except Exception:
+        platform_status = {}
     return {"app": "visual-reference-hub", "ai": ai_status(),
             "ai_api": {'available': config['available'], 'provider': 'api', 'model': config['model'],
                        'detail': '已配置中转站或模型 API' if config['available'] else '模型 API 尚未配置完整'},
-            'eagle': eagle_status(), 'huaban_browser': browser, 'social_collectors': social, 'default_ai_mode': 'api',
+            'eagle': eagle_status(), 'huaban_browser': browser, 'social_collectors': social,
+            'platform_status': platform_status, 'platforms': platform_status.get('platforms', {}),
+            'checked_at': platform_status.get('checked_at'), 'default_ai_mode': 'api',
             "sources": [{"id": key, **value} for key, value in SOURCES.items()], "version": VERSION}
 
 

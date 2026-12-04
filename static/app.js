@@ -303,8 +303,9 @@
     let result;
     try { result = await response.json(); } catch (_) { const error = new Error('工作台返回了无法读取的响应，请检查服务是否正常。'); error.status = response.status; throw error; }
     if (!response.ok) {
-      const detail = Array.isArray(result.detail) ? result.detail.map(error => string(error.msg)).join('；') : string(result.detail || result.error || result.message);
-      const error = new Error(detail || `请求失败（${response.status}）`); error.status = response.status; throw error;
+      const rawErr = typeof result.error === 'string' ? result.error : (result.error?.message || '');
+      const detail = Array.isArray(result.detail) ? result.detail.map(error => string(error.msg)).join('；') : string(result.detail || rawErr || result.message);
+      const error = new Error(detail || `请求失败（${response.status}）`); error.status = response.status; error.data = result; throw error;
     }
     return result;
   }
@@ -583,61 +584,80 @@
   }
   function syncDailyLimit(nextVal) {
     const input = $('daily-collect-limit');
-    if (!input) return 10;
-    const clamped = Math.max(1, Math.min(100, Math.round(Number(nextVal) || 10)));
+    const fallback = typeof dailyDefaultLimit === 'function' ? dailyDefaultLimit() : 12;
+    if (!input) return fallback;
+    const clamped = Math.max(1, Math.min(100, Math.round(Number(nextVal) || fallback)));
     input.value = string(clamped);
     document.querySelectorAll('[data-daily-limit]').forEach(chip => {
       const active = Number(chip.dataset.dailyLimit) === clamped;
       chip.classList?.toggle('active', active);
       chip.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    if (typeof renderDailyScheduleDiff === 'function') renderDailyScheduleDiff();
     return clamped;
   }
   function renderDailyAuthUI() {
     const data = dailyAuthState.data || {};
-    const pixiv = data.pixiv || {};
-    const weibo = data.weibo || {};
-    const xhs = data.xiaohongshu || {};
-    const apply = (platform, info) => {
-      const logged = Boolean(info.logged_in);
+    const unified = data.platforms && typeof data.platforms === 'object' ? data.platforms : null;
+    const pixiv = unified?.pixiv || data.pixiv || {};
+    const weibo = unified?.weibo || data.weibo || {};
+    const xhs = unified?.xiaohongshu || data.xiaohongshu || {};
+    const stateMeta = (row, fallbackState) => {
+      const raw = string(row?.state || fallbackState || '');
+      return typeof platformStateInfo === 'function' ? platformStateInfo(raw) : {label: raw || '未知', ok: raw === 'logged_in' || raw === 'online', tone: 'muted'};
+    };
+    const apply = (platform, info, legacy) => {
+      const stateKey = string(info.state || (info.logged_in || legacy?.logged_in ? 'logged_in' : 'needs_login'));
+      const meta = stateMeta(info, stateKey);
+      const logged = stateKey === 'logged_in' || Boolean(info.logged_in || legacy?.logged_in);
       const statusEl = $(`daily-auth-${platform}-status`);
       const btnEl = $(`daily-auth-${platform}-btn`);
       const tagEl = $(`daily-src-${platform}-tag`);
+      const userLabel = info.user_label || legacy?.user_label || '';
       if (statusEl) {
-        statusEl.textContent = logged ? `已持久化登录${info.user_label ? `（${info.user_label}）` : ''}` : '未登录（一次登录后续免再扫）';
+        statusEl.textContent = logged
+          ? `已保存会话${userLabel ? `（${userLabel}）` : ''}`
+          : (meta.label || '待登录');
         statusEl.classList?.toggle('is-online', logged);
+        statusEl.title = string(info.detail || legacy?.detail || '已保存，会话过期或平台验证时需重新登录');
       }
-      if (btnEl) btnEl.textContent = logged ? '管理 / 切换' : (platform === 'weibo' ? '手机扫码登录' : '登录并记住');
-      if (tagEl) tagEl.textContent = logged ? '已保持 ✓' : (platform === 'weibo' ? '扫码登录' : '待登录');
+      if (btnEl) btnEl.textContent = logged ? '管理 / 切换' : (platform === 'weibo' ? '手机扫码登录' : '登录并保存');
+      if (tagEl) tagEl.textContent = meta.label;
     };
-    apply('pixiv', pixiv);
-    apply('weibo', weibo);
-    const xhsOnline = Boolean(xhs.online);
-    const xhsLogged = Boolean(xhs.logged_in);
+    apply('pixiv', pixiv, data.pixiv);
+    apply('weibo', weibo, data.weibo);
+    const xhsState = string(xhs.state || (xhs.logged_in ? 'logged_in' : (xhs.online ? 'needs_login' : 'not_running')));
+    const xhsMeta = stateMeta(xhs, xhsState);
     if ($('daily-auth-xhs-status')) {
-      $('daily-auth-xhs-status').textContent = xhsLogged ? '服务已连接 · 已登录' : (xhsOnline ? '服务已启 · 待登录' : '18060 服务未启动');
-      $('daily-auth-xhs-status').classList?.toggle('is-online', xhsLogged);
+      $('daily-auth-xhs-status').textContent = xhsMeta.label;
+      $('daily-auth-xhs-status').classList?.toggle('is-online', xhsState === 'logged_in');
       $('daily-auth-xhs-status').title = string(xhs.detail || '');
     }
-    if ($('daily-src-xhs-tag')) {
-      $('daily-src-xhs-tag').textContent = xhsLogged ? '已登录 ✓' : (xhsOnline ? '待登录' : '18060 未启');
+    if ($('daily-src-xhs-tag')) $('daily-src-xhs-tag').textContent = xhsMeta.label;
+    if (unified) {
+      [['artstation', 'artstation'], ['pinterest', 'pinterest'], ['x_twitter', 'x']].forEach(([key, domKey]) => {
+        const tagEl = $(`daily-src-${domKey}-tag`);
+        if (tagEl && unified[key]) tagEl.textContent = stateMeta(unified[key], 'online').label;
+      });
+      if (typeof renderDailyPlatformCards === 'function') renderDailyPlatformCards(unified, data.checked_at);
     }
     const searchSummary = $('search-auth-summary');
     if (searchSummary) {
-      const parts = [];
-      parts.push(`Pixiv ${pixiv.logged_in ? '已保持' : '未登录'}`);
-      parts.push(`微博 ${weibo.logged_in ? '已保持' : '未登录'}`);
-      parts.push(`小红书 ${xhsLogged ? '已登录' : (xhsOnline ? '未登录' : '未启动')}`);
+      const parts = [
+        `Pixiv ${stateMeta(pixiv, pixiv.logged_in ? 'logged_in' : 'needs_login').label}`,
+        `微博 ${stateMeta(weibo, weibo.logged_in ? 'logged_in' : 'needs_login').label}`,
+        `小红书 ${xhsMeta.label}`,
+      ];
       searchSummary.textContent = parts.join(' · ');
     }
     if (dailyAuthState.platform) {
-      const activeInfo = data[dailyAuthState.platform] || {};
+      const activeInfo = data[dailyAuthState.platform] || unified?.[dailyAuthState.platform] || {};
       const logoutBtn = $('daily-auth-logout');
       if (logoutBtn) logoutBtn.hidden = !activeInfo.logged_in;
     }
   }
-  async function loadDailyAuth() {
-    const res = await api('/api/art-collector/auth/status');
+  async function loadDailyAuth(refresh = false) {
+    const res = await api(`/api/art-collector/auth/status${refresh ? '?refresh=1' : ''}`);
     dailyAuthState.data = res || {};
     renderDailyAuthUI();
     return res;
@@ -668,15 +688,15 @@
     }
     if (help) {
       if (logged) {
-        help.textContent = `✓ ${label} 已登录成功并持久化保存${res.user_label ? `（${res.user_label}）` : ''}，以后无需重复扫码或登录。`;
+        help.textContent = `✓ ${label} 会话已保存${res.user_label ? `（${res.user_label}）` : ''}；会话过期或平台验证时需重新登录。`;
       } else if (expired && dailyAuthState.autoRefreshCount < 2) {
         help.textContent = '二维码已过期，正在自动获取新二维码…';
       } else if (res?.detail) {
         help.textContent = string(res.detail);
       } else {
         help.textContent = platform === 'weibo'
-          ? '请用手机微博 App 扫描下方二维码登录；确认后本机自动永久记住登录态。'
-          : '已在专用浏览器打开 Pixiv 登录页，支持手机 Passkey 通行密钥 / 邮箱验证 / Google 一次登录，完成后自动长期记住会话。';
+          ? '请用手机微博 App 扫描下方二维码登录；确认后本机保存会话，过期或验证时需重新扫码。'
+          : '已在专用浏览器打开 Pixiv 登录页，登录完成后本机保存会话；会话过期或验证受限时需重新登录。';
       }
     }
     if (logged) {
@@ -684,7 +704,8 @@
       stopDailyAuthPoll();
       const srcBox = $(`daily-src-${platform}`);
       if (srcBox) srcBox.checked = true;
-      loadDailyAuth().catch(() => {});
+      if (typeof renderDailyScheduleDiff === 'function') renderDailyScheduleDiff();
+      loadDailyAuth(true).catch(() => {});
     } else if (expired && dailyAuthState.autoRefreshCount < 2 && !dailyAuthState.busy) {
       dailyAuthState.autoRefreshCount += 1;
       startDailyAuth('weibo', true, true);
@@ -717,8 +738,8 @@
     const box = $('daily-auth-box');
     if (box) box.hidden = false;
     const label = platform === 'weibo' ? '微博' : 'Pixiv';
-    if ($('daily-auth-title')) $('daily-auth-title').textContent = `${label} · 一次登录持久化（后续免再登录）`;
-    if ($('daily-auth-help')) $('daily-auth-help').textContent = isAutoRefresh ? '二维码已过期，正在自动获取新二维码…' : `正在启动${label}专用持久化登录会话…`;
+    if ($('daily-auth-title')) $('daily-auth-title').textContent = `${label} · 登录并保存会话（过期或验证时需重新登录）`;
+    if ($('daily-auth-help')) $('daily-auth-help').textContent = isAutoRefresh ? '二维码已过期，正在自动获取新二维码…' : `正在启动${label}专用登录会话…`;
     if ($('daily-auth-qr-wrap')) $('daily-auth-qr-wrap').hidden = true;
     try {
       const res = await dailyPost(`auth/${encodeURIComponent(platform)}/start`, {refresh: Boolean(refresh)});
@@ -760,34 +781,549 @@
     $('library-eyebrow').textContent = '每天收好图，随时找灵感';
     $('library-count').textContent = '';
   }
+  const dailyUiState = {
+    defaultLimit: 12,
+    savedSchedule: null,
+    scheduleHealth: null,
+    preflight: null,
+    activeRunId: '',
+    activeRun: null,
+    pollTimer: null,
+    cancelling: false,
+    platforms: null,
+    platformsCheckedAt: '',
+  };
+  function dailyDefaultLimit() {
+    return Math.max(1, Math.min(100, Math.round(Number(dailyUiState.defaultLimit) || 12)));
+  }
+  function dailyPlatformLabel(platform) {
+    const labels = {
+      artstation: 'ArtStation',
+      pinterest: 'Pinterest',
+      x_twitter: 'X / Twitter',
+      x: 'X / Twitter',
+      pixiv: 'Pixiv',
+      weibo: '微博',
+      xiaohongshu: '小红书',
+    };
+    return labels[string(platform)] || string(platform || '平台');
+  }
+  function platformStateInfo(rawState) {
+    const map = {
+      not_installed: {label: '未安装', tone: 'warn', ok: false},
+      not_running: {label: '未启动', tone: 'warn', ok: false},
+      checking: {label: '检测中', tone: 'muted', ok: false},
+      online: {label: '可直连', tone: 'ok', ok: true},
+      needs_login: {label: '待登录', tone: 'warn', ok: false},
+      logged_in: {label: '已登录', tone: 'ok', ok: true},
+      expired: {label: '会话已过期', tone: 'error', ok: false},
+      verification_limited: {label: '验证受限', tone: 'error', ok: false},
+      timeout_unknown: {label: '检测超时（状态未知）', tone: 'warn', ok: false},
+      error: {label: '连接异常', tone: 'error', ok: false},
+      offline: {label: '未启动', tone: 'warn', ok: false},
+      not_logged_in: {label: '待登录', tone: 'warn', ok: false},
+    };
+    return map[string(rawState)] || {label: '状态未知', tone: 'muted', ok: false};
+  }
+  function platformAccessModeLabel(mode) {
+    const map = {
+      anonymous: '匿名公开',
+      dedicated_chrome: '专用浏览器',
+      qr_login: '扫码登录',
+      local_service: '本机服务',
+      session_import: '会话导入',
+    };
+    return map[string(mode)] || '';
+  }
+  function formatDailyClock(iso) {
+    const raw = string(iso).trim();
+    if (!raw) return '';
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return raw.slice(0, 19).replace('T', ' ');
+    return date.toLocaleString('zh-CN');
+  }
   function dailyRunLabel(run) {
-    if (run.status === 'completed') return '已完成';
-    if (run.status === 'completed_with_pending') return '等待补导';
-    return Number(run.totals?.imported) > 0 ? '已入库 · 部分需留意' : '需留意';
+    const outcome = string(run?.outcome);
+    if (outcome) {
+      const outcomeMap = {
+        success: '已完成',
+        partial_success: '部分成功',
+        no_new_items: run?.degraded ? '无新增（部分来源异常）' : '正常无新增',
+        pending_import: '待补导',
+        access_failed: '来源访问失败',
+        download_failed: '下载失败',
+        screening_failed: '筛选失败',
+        import_verification_failed: '入库核验失败',
+        halted_compliance: '风控暂停',
+        cancelled: '已取消',
+        preflight_failed: '预检未通过',
+        already_running: '已有任务运行中',
+        error: '执行失败',
+      };
+      return outcomeMap[outcome] || '执行异常';
+    }
+    if (run?.status === 'completed') return '已完成';
+    if (run?.status === 'completed_with_pending') return '等待补导';
+    if (run?.status === 'halted_compliance') return '风控暂停';
+    return Number(run?.totals?.imported) > 0 ? '部分成功（旧记录异常）' : '执行失败';
+  }
+  function dailyNoNewReasonLabel(reason) {
+    const map = {
+      all_known_duplicates: '候选均为已收录去重',
+      no_match: '上游未返回匹配的新作品',
+      all_filtered_out: '候选均未通过画质与审美筛选',
+    };
+    return map[string(reason)] || '本次未产生符合条件的新增素材';
+  }
+  function normalizeDailyFunnel(run) {
+    const f = run?.funnel && typeof run.funnel === 'object' ? run.funnel : null;
+    const t = run?.totals && typeof run.totals === 'object' ? run.totals : {};
+    return {
+      discovered: Number(f ? f.discovered : t.discovered) || 0,
+      downloaded: Number(f ? f.downloaded : t.downloaded) || 0,
+      inspected: Number(f ? f.inspected : t.full_res_inspected) || 0,
+      passed: Number(f ? f.passed : t.passed) || 0,
+      imported_verified: Number(f ? f.imported_verified : t.imported) || 0,
+      deduped_known: f && f.deduped_known != null ? Number(f.deduped_known) || 0 : null,
+      rejected: Number(t.rejected) || 0,
+      pending_import: Number(f ? f.pending_import : t.queued_pending) || 0,
+      replayed_from_pending: f && f.replayed_from_pending != null ? Number(f.replayed_from_pending) || 0 : 0,
+      isLegacy: !f,
+    };
+  }
+  function buildDailyFunnelNode(run) {
+    const funnel = normalizeDailyFunnel(run);
+    const wrap = node('div', 'daily-funnel-wrap');
+    const stats = node('div', 'daily-stats daily-stats-5');
+    for (const [key, label] of [
+      ['discovered', '发现候选'],
+      ['downloaded', '下载成功'],
+      ['inspected', '原图已审'],
+      ['passed', '筛选通过'],
+      ['imported_verified', '入库核验'],
+    ]) {
+      const tile = node('div', 'daily-stat');
+      tile.append(node('span', '', label), node('strong', '', `${funnel[key]} 张`));
+      stats.append(tile);
+    }
+    wrap.append(stats);
+    const extras = node('div', 'daily-funnel-extras');
+    if (funnel.deduped_known != null) extras.append(node('span', 'daily-meta-pill', `已知去重 ${funnel.deduped_known} 张`));
+    extras.append(node('span', 'daily-meta-pill', `拦截杂图 ${funnel.rejected} 张`));
+    extras.append(node('span', 'daily-meta-pill', `待补导 ${funnel.pending_import} 张`));
+    if (funnel.replayed_from_pending > 0) extras.append(node('span', 'daily-meta-pill', `补导核验 ${funnel.replayed_from_pending} 张`));
+    if (funnel.isLegacy) extras.append(node('span', 'daily-meta-pill', '旧记录（仅含部分阶段计数）'));
+    wrap.append(extras);
+    return wrap;
+  }
+  function dailyAttemptStateLabel(attemptState) {
+    const map = {
+      attempted_ok: '已尝试 · 有候选',
+      attempted_empty: '已尝试 · 无结果',
+      attempted_failed: '访问失败',
+      skipped_unavailable: '不可用已跳过',
+      deferred_budget: '额度已满未轮到',
+      not_reached: '未轮到',
+      cancelled: '已取消',
+    };
+    return map[string(attemptState)] || string(attemptState || '已记录');
+  }
+  function dailyStageLabel(stage) {
+    const map = {
+      preflight: '预检',
+      replay: '待补导回放',
+      discovery: '发现候选',
+      download: '下载原图',
+      screening: '原图筛选',
+      import: '写入 Eagle',
+      verification: '入库核验',
+      report: '生成报告',
+      schedule: '定时任务',
+      setup: '环境核验',
+    };
+    return map[string(stage)] || string(stage || '执行');
+  }
+  function triggerDailyNextAction(action, platform) {
+    const kind = string(action?.kind);
+    if (kind === 'login') {
+      if (['pixiv', 'weibo'].includes(string(platform)) && typeof startDailyAuth === 'function') {
+        startDailyAuth(string(platform), false);
+      } else if ($('daily-platform-cards')) {
+        $('daily-platform-cards').scrollIntoView?.({behavior: 'smooth', block: 'center'});
+      }
+      return;
+    }
+    if (kind === 'network_diagnostic') {
+      if ($('daily-preflight-run')) dailyAction($('daily-preflight-run'), runDailyPreflight);
+      else runDailyPreflight().catch(() => {});
+      $('daily-preflight-box')?.scrollIntoView?.({behavior: 'smooth', block: 'center'});
+      return;
+    }
+    if (kind === 'start_service') {
+      refreshDailyPlatforms().catch(() => {});
+      $('daily-platform-cards')?.scrollIntoView?.({behavior: 'smooth', block: 'center'});
+      return;
+    }
+    if (kind === 'open_eagle') {
+      $('daily-eagle')?.scrollIntoView?.({behavior: 'smooth', block: 'center'});
+      loadDaily().catch(() => {});
+      return;
+    }
+    if (kind === 'open_schedule') {
+      const details = document.querySelector?.('.daily-schedule');
+      if (details) details.open = true;
+      loadScheduleHealth(true).catch(() => {});
+      details?.scrollIntoView?.({behavior: 'smooth', block: 'center'});
+      return;
+    }
+    if (kind === 'open_setup') {
+      $('onboarding-dialog')?.showModal?.();
+      if (typeof loadOnboardingStatus === 'function') loadOnboardingStatus();
+      return;
+    }
+    if (kind === 'adjust_query') {
+      $('daily-collect-query')?.focus?.();
+      return;
+    }
+    if (kind === 'retry') {
+      $('daily-collect-now')?.focus?.();
+    }
+  }
+  function buildStructuredErrorsNode(errors) {
+    const items = list(errors).filter(Boolean);
+    if (!items.length) return null;
+    const box = node('div', 'daily-error-list');
+    items.forEach(err => {
+      const row = node('div', 'daily-error-row');
+      const head = node('div', 'daily-error-head');
+      const stageBadge = node('span', 'daily-hint-badge', `${dailyStageLabel(err.failed_stage)}${err.platform ? ` · ${dailyPlatformLabel(err.platform)}` : ''}`);
+      head.append(stageBadge);
+      if (Number(err.count) > 1) head.append(node('span', 'daily-meta-pill', `${Number(err.count)} 次`));
+      if (err.sample_host) head.append(node('span', 'daily-meta-pill', string(err.sample_host)));
+      const msg = node('p', 'daily-error-msg', string(err.message || '执行步骤遇到异常，请检查对应环节。'));
+      row.append(head, msg);
+      const act = err.next_action;
+      if (act && act.label && act.kind && act.kind !== 'none') {
+        const btn = node('button', 'button daily-hint-action', string(act.label));
+        btn.type = 'button';
+        btn.addEventListener('click', () => triggerDailyNextAction(act, err.platform));
+        row.append(btn);
+      }
+      box.append(row);
+    });
+    return box;
+  }
+  function buildPlatformBreakdownNode(rows) {
+    const items = list(rows).filter(Boolean);
+    if (!items.length) return null;
+    const box = node('div', 'daily-breakdown-list');
+    items.forEach(row => {
+      const attempt = string(row.attempt_state || row.status);
+      const isBad = ['attempted_failed', 'skipped_unavailable', 'cancelled'].includes(attempt);
+      const item = node('div', `daily-breakdown-row${isBad ? ' is-warn' : ''}`);
+      const left = node('div', 'daily-breakdown-main');
+      left.append(
+        node('b', '', string(row.label || dailyPlatformLabel(row.platform))),
+        node('span', 'daily-meta-pill', dailyAttemptStateLabel(row.attempt_state || row.status))
+      );
+      if (row.quota != null) left.append(node('span', 'daily-meta-pill', `额度 ${Number(row.quota) || 0}`));
+      const metrics = node('span', 'daily-breakdown-counts', `发现 ${Number(row.discovered ?? row.found) || 0} · 下载 ${Number(row.downloaded) || 0} · 审核 ${Number(row.inspected) || 0} · 入库 ${Number(row.imported_verified) || 0}`);
+      item.append(left, metrics);
+      if (row.note || row.action_hint) {
+        item.append(node('small', 'field-help', string(row.action_hint || row.note)));
+      }
+      if (row.next_action && row.next_action.label && row.next_action.kind && row.next_action.kind !== 'none') {
+        const btn = node('button', 'button daily-hint-action', string(row.next_action.label));
+        btn.type = 'button';
+        btn.addEventListener('click', () => triggerDailyNextAction(row.next_action, row.platform));
+        item.append(btn);
+      }
+      box.append(item);
+    });
+    return box;
+  }
+  function renderDailyPlatformCards(platformsObj, checkedAt) {
+    if (platformsObj && typeof platformsObj === 'object') {
+      dailyUiState.platforms = platformsObj;
+      if (checkedAt) dailyUiState.platformsCheckedAt = string(checkedAt);
+    }
+    const checkedEl = $('daily-platforms-checked-at');
+    if (checkedEl) {
+      checkedEl.textContent = dailyUiState.platformsCheckedAt ? `上次检测：${formatDailyClock(dailyUiState.platformsCheckedAt)}` : '';
+    }
+    const container = $('daily-platform-cards');
+    const sourceMap = dailyUiState.platforms;
+    if (!container || !sourceMap) return;
+    const order = ['artstation', 'pinterest', 'x_twitter', 'pixiv', 'weibo', 'xiaohongshu'];
+    const cards = order.filter(k => sourceMap[k]).map(key => {
+      const info = sourceMap[key];
+      const meta = platformStateInfo(info.state);
+      const card = node('div', `daily-platform-card is-${meta.tone}`);
+      const top = node('div', 'daily-platform-card-top');
+      top.append(
+        node('b', '', string(info.label || dailyPlatformLabel(key))),
+        node('span', `daily-state-pill is-${meta.tone}`, meta.label)
+      );
+      const subParts = [];
+      const modeLabel = platformAccessModeLabel(info.access_mode);
+      if (modeLabel) subParts.push(modeLabel);
+      if (info.stale) subParts.push('缓存');
+      if (info.checked_at) subParts.push(formatDailyClock(info.checked_at));
+      card.append(top);
+      if (info.detail) card.append(node('small', 'daily-platform-detail', string(info.detail)));
+      if (subParts.length) card.append(node('small', 'daily-platform-meta', subParts.join(' · ')));
+      return card;
+    });
+    container.replaceChildren(...cards);
+    const globalMeta = $('daily-global-meta');
+    if (globalMeta && cards.length) {
+      const entries = order.filter(k => sourceMap[k]).map(k => sourceMap[k]);
+      const readyCount = entries.filter(e => ['online', 'logged_in'].includes(string(e.state))).length;
+      const timeoutCount = entries.filter(e => string(e.state) === 'timeout_unknown').length;
+      const parts = [`平台就绪 ${readyCount}/${entries.length}`];
+      if (timeoutCount > 0) parts.push(`${timeoutCount} 个检测超时`);
+      if (dailyUiState.platformsCheckedAt) parts.push(`更新于 ${formatDailyClock(dailyUiState.platformsCheckedAt)}`);
+      globalMeta.textContent = parts.join(' · ');
+      globalMeta.hidden = false;
+    }
+  }
+  async function refreshDailyPlatforms() {
+    const res = await api('/api/art-collector/platforms/status?refresh=1');
+    if (res && res.platforms) {
+      if (typeof dailyAuthState !== 'undefined') {
+        dailyAuthState.data = {...(dailyAuthState.data || {}), platforms: res.platforms, checked_at: res.checked_at};
+        if (typeof renderDailyAuthUI === 'function') renderDailyAuthUI();
+      }
+      renderDailyPlatformCards(res.platforms, res.checked_at);
+    }
+    return '平台连接状态已刷新。';
+  }
+  function renderDailyPreflight(data) {
+    dailyUiState.preflight = data || null;
+    const box = $('daily-preflight-box');
+    const summaryEl = $('daily-preflight-summary');
+    const hostsEl = $('daily-preflight-hosts');
+    if (!box || !summaryEl || !hostsEl) return;
+    if (!data) { box.hidden = true; return; }
+    box.hidden = false;
+    const modeLabels = {direct: '直连公网', fake_ip_tun: '代理 Fake-IP (TUN)', unknown: '未知网络模式'};
+    const verdictLabels = {
+      ok: '公网直连通过',
+      ok_fake_ip_allowlisted: 'Fake-IP 白名单放行',
+      blocked_non_public: '非公网地址拦截',
+      blocked_fake_ip: 'Fake-IP 策略拦截',
+      dns_failed: 'DNS 解析失败',
+      http_error: 'HTTP 异常',
+      timeout: '解析超时',
+    };
+    const summary = data.summary || {};
+    const parts = [
+      summary.ok ? '✓ 下载链路预检通过' : `⚠ ${string(summary.message || '下载链路存在阻塞')}`,
+      `网络模式：${modeLabels[string(data.network_mode)] || '未知'}`,
+      `Fake-IP 策略：${string(data.fake_ip_policy || 'allowlist') === 'allowlist' ? 'CDN 白名单放行' : '严格拦截'}`,
+    ];
+    if (data.proxy_env_detected) parts.push('检测到代理环境变量（下载器保持直连校验）');
+    if (data.checked_at) parts.push(`检测于 ${formatDailyClock(data.checked_at)}`);
+    summaryEl.textContent = parts.join(' · ');
+    const hostRows = list(data.hosts).map(row => {
+      const ok = !row.error_code;
+      const pill = node('div', `daily-preflight-host ${ok ? 'is-ok' : 'is-warn'}`);
+      pill.append(
+        node('b', '', `${dailyPlatformLabel(row.platform)} (${string(row.host)})`),
+        node('span', '', verdictLabels[string(row.verdict)] || string(row.verdict || '未知'))
+      );
+      return pill;
+    });
+    hostsEl.replaceChildren(...hostRows);
+  }
+  async function runDailyPreflight() {
+    const platforms = selectedDailyPlatforms();
+    const res = await dailyPost('download/preflight', {platforms});
+    renderDailyPreflight(res);
+    return res?.summary?.ok ? '下载链路预检通过，可开始自动采集。' : (string(res?.summary?.message) || '下载链路预检发现异常，请查看主机明细。');
+  }
+  function renderDailyScheduleDiff() {
+    const box = $('daily-schedule-diff');
+    const textEl = $('daily-schedule-diff-text');
+    const saved = dailyUiState.savedSchedule;
+    if (!box || !textEl || !saved) { if (box) box.hidden = true; return; }
+    const curPlatforms = [...selectedDailyPlatforms()].sort();
+    const savedPlatforms = [...list(saved.platforms)].sort();
+    const curLimit = Math.max(1, Math.min(100, Math.round(Number($('daily-collect-limit')?.value) || dailyDefaultLimit())));
+    const savedLimit = Number(saved.limit) || dailyDefaultLimit();
+    const curFolder = string($('daily-target-folder')?.value || '');
+    const savedFolder = string(saved.target_folder_id || '');
+    const curQuery = string($('daily-collect-query')?.value || '').trim();
+    const savedQuery = string(saved.query || '').trim();
+    const diffs = [];
+    if (curLimit !== savedLimit) diffs.push(`候选额度（本次 ${curLimit} vs 定时 ${savedLimit}）`);
+    if (curPlatforms.join(',') !== savedPlatforms.join(',')) diffs.push(`平台（本次 ${curPlatforms.length} 个 vs 定时 ${savedPlatforms.length} 个）`);
+    if (curFolder !== savedFolder) diffs.push('Eagle 目标目录不同');
+    if (curQuery !== savedQuery) diffs.push('检索词不同');
+    if (!diffs.length) {
+      box.hidden = true;
+      textEl.textContent = '';
+      return;
+    }
+    box.hidden = false;
+    textEl.textContent = `本次执行与每日定时配置有差异：${diffs.join('、')}。修改上方不会自动改变定时任务。`;
+  }
+  function loadScheduleIntoRunConfig() {
+    const saved = dailyUiState.savedSchedule;
+    if (!saved) return;
+    const savedSet = new Set(list(saved.platforms));
+    const map = [['daily-src-artstation', 'artstation'], ['daily-src-pinterest', 'pinterest'], ['daily-src-x', 'x_twitter'], ['daily-src-pixiv', 'pixiv'], ['daily-src-weibo', 'weibo'], ['daily-src-xhs', 'xiaohongshu']];
+    if (savedSet.size) {
+      map.forEach(([id, name]) => { if ($(id)) $(id).checked = savedSet.has(name); });
+      if (typeof persistDailyPlatforms === 'function') persistDailyPlatforms();
+    }
+    const nextLimit = Number(saved.limit) || dailyDefaultLimit();
+    if (typeof syncDailyLimit === 'function') syncDailyLimit(nextLimit);
+    else if ($('daily-collect-limit')) $('daily-collect-limit').value = string(nextLimit);
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem('reference-desk-daily-limit', string(nextLimit)); } catch (_) {}
+    if ($('daily-target-folder')) $('daily-target-folder').value = string(saved.target_folder_id || '');
+    if ($('daily-collect-query')) $('daily-collect-query').value = string(saved.query || '');
+    renderDailyScheduleDiff();
+    if ($('daily-status')) $('daily-status').textContent = '已将每日定时配置载入到本次执行。';
+  }
+  async function syncRunConfigToSchedule() {
+    return dailySchedule(false, true);
+  }
+  function renderDailyScheduleHealth(health) {
+    dailyUiState.scheduleHealth = health || null;
+    const pill = $('daily-schedule-health-pill');
+    const summaryEl = $('daily-schedule-health-summary');
+    const detailsEl = $('daily-schedule-health-details');
+    const healthLabels = {
+      healthy: '系统任务正常',
+      degraded: '部分依赖异常',
+      failing: '任务异常/未启用',
+      not_installed: '未安装系统任务',
+      unknown: '待实时核验',
+    };
+    const key = string(health?.health || '');
+    if (pill) {
+      if (key) {
+        pill.hidden = false;
+        pill.textContent = healthLabels[key] || '状态未知';
+        pill.className = `daily-health-pill is-${key}`;
+      } else {
+        pill.hidden = true;
+      }
+    }
+    if (!summaryEl || !detailsEl) return;
+    if (!health) {
+      summaryEl.textContent = '尚未执行实时系统任务核验（仅检测了本地配置文件）。点击「实时检查系统任务」核验系统启用状态与最近结果。';
+      detailsEl.replaceChildren();
+      return;
+    }
+    const osTask = health.os_task || {};
+    const biz = health.last_business_run || null;
+    const deps = health.dependencies || {};
+    const rows = [];
+    rows.push(node('span', 'daily-meta-pill', `综合健康：${healthLabels[key] || '未知'}`));
+    if (osTask.queried) {
+      rows.push(node('span', 'daily-meta-pill', `系统注册：${osTask.exists ? (osTask.enabled === false ? '已注册但已禁用' : `已启用 (${string(osTask.state || '就绪')})`) : (osTask.exists === false ? '未在系统中注册' : '查询未确认')}`));
+      if (osTask.next_run_at) rows.push(node('span', 'daily-meta-pill', `下次运行：${formatDailyClock(osTask.next_run_at)}`));
+      if (osTask.last_run_at) rows.push(node('span', 'daily-meta-pill', `最近调度：${formatDailyClock(osTask.last_run_at)}`));
+      if (osTask.last_result_code != null) {
+        const meaning = osTask.last_result_meaning ? dailyRunLabel({outcome: osTask.last_result_meaning}) : '';
+        rows.push(node('span', 'daily-meta-pill', `系统退出码：${osTask.last_result_code}${meaning ? `（${meaning}）` : ''}`));
+      }
+    }
+    if (biz && biz.run_id) {
+      rows.push(node('span', 'daily-meta-pill', `最近业务结果：${dailyRunLabel(biz)}${biz.finished_at ? ` · ${formatDailyClock(biz.finished_at)}` : ''}`));
+    }
+    if (deps.workbench_service) {
+      const svcMap = {installed: '已安装', missing: '未安装', unknown: '未知'};
+      rows.push(node('span', 'daily-meta-pill', `常驻服务：${svcMap[string(deps.workbench_service)] || string(deps.workbench_service)}`));
+    }
+    if (deps.xiaohongshu) {
+      rows.push(node('span', 'daily-meta-pill', `小红书依赖：${platformStateInfo(deps.xiaohongshu).label}`));
+    }
+    summaryEl.textContent = health.checked_at ? `系统定时健康核验时间：${formatDailyClock(health.checked_at)}` : '已完成系统定时核验';
+    detailsEl.replaceChildren(...rows);
+  }
+  async function loadScheduleHealth(refresh = true) {
+    const res = await api(`/api/art-collector/schedule/health?refresh=${refresh ? '1' : '0'}`);
+    renderDailyScheduleHealth(res);
+    return '系统定时任务健康状态已更新。';
+  }
+  function stopDailyRunPoll() {
+    clearTimeout(dailyUiState.pollTimer);
+    dailyUiState.pollTimer = null;
+  }
+  function saveActiveDailyRunId(runId) {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        if (runId) sessionStorage.setItem('reference-desk-active-daily-run', string(runId));
+        else sessionStorage.removeItem('reference-desk-active-daily-run');
+      }
+    } catch (_) {}
+  }
+  function renderDailyLiveProgress(progress) {
+    const panel = $('daily-live-progress');
+    const stageEl = $('daily-live-stage');
+    const metaEl = $('daily-live-meta');
+    const funnelEl = $('daily-live-funnel');
+    const cancelBtn = $('daily-collect-cancel');
+    const pill = $('daily-active-run-pill');
+    const active = Boolean(progress && ['queued', 'running'].includes(string(progress.state)));
+    if (pill) {
+      pill.hidden = !active;
+      if (active) pill.textContent = `采集中 · ${dailyStageLabel(progress.stage)}${progress.current_platform ? ` (${dailyPlatformLabel(progress.current_platform)})` : ''}`;
+    }
+    if (cancelBtn) {
+      cancelBtn.hidden = !active;
+      cancelBtn.disabled = !active || dailyUiState.cancelling || Boolean(progress?.cancel_requested);
+      cancelBtn.textContent = (dailyUiState.cancelling || progress?.cancel_requested) ? '正在停止…' : '停止本次任务';
+    }
+    if ($('daily-collect-now')) $('daily-collect-now').disabled = active;
+    if (!panel) return;
+    panel.hidden = !active;
+    if (!active) return;
+    if (stageEl) {
+      const stateText = progress.cancel_requested ? '正在安全停止当前任务…' : (progress.state === 'queued' ? '任务已排队，准备启动…' : `正在执行：${dailyStageLabel(progress.stage)}`);
+      stageEl.textContent = `${stateText}${progress.current_platform ? ` · 当前平台：${dailyPlatformLabel(progress.current_platform)}` : ''}`;
+    }
+    if (metaEl) {
+      const parts = [];
+      if (progress.run_id) parts.push(`任务 ${string(progress.run_id)}`);
+      if (progress.updated_at) parts.push(`最后活动 ${formatDailyClock(progress.updated_at)}`);
+      metaEl.textContent = parts.join(' · ');
+    }
+    if (funnelEl && progress.funnel) {
+      funnelEl.replaceChildren(buildDailyFunnelNode({funnel: progress.funnel}));
+    }
   }
   function renderDailyRuns(runs, foldersReady) {
     const container = $('daily-runs');
     container.replaceChildren();
     if (!runs.length) {
-      container.append(node('p', 'daily-empty', '还没有收图记录。连好 Eagle、准备好采集记录后，每次收获会显示在这里。'));
+      container.append(node('p', 'daily-empty', '还没有收图记录。连好 Eagle、完成上方平台检查后，每次收获会显示在这里。'));
     } else {
       const latest = runs[0];
       const header = node('div', 'daily-run-heading');
       header.append(node('b', '', '最近一次收图'), node('span', 'daily-badge', dailyRunLabel(latest)));
       container.append(header);
-      const totals = latest.totals || {};
-      const stats = node('div', 'daily-stats');
-      for (const [key, label] of [['discovered', '已查看'], ['imported', '精选入库'], ['rejected', '拦截杂图'], ['queued_pending', '待补导']]) {
-        const tile = node('div', 'daily-stat');
-        tile.append(node('span', '', label), node('strong', '', `${totals[key] ?? 0} 张`));
-        stats.append(tile);
+      container.append(buildDailyFunnelNode(latest));
+      const outcome = string(latest.outcome);
+      if (outcome === 'no_new_items') {
+        const reasonText = dailyNoNewReasonLabel(latest.no_new_reason);
+        container.append(node('p', 'field-help', `${reasonText}${latest.degraded ? '（部分已选平台访问异常，请查看明细）' : ''}。`));
+      } else if (outcome === 'pending_import' || (!outcome && latest.status === 'completed_with_pending')) {
+        container.append(node('p', 'field-help', '好图已暂存，打开 Eagle 后可在上方点击「一键补导」。'));
+      } else if ((outcome && !['success', 'no_new_items'].includes(outcome)) || (!outcome && latest.status !== 'completed')) {
+        const errNode = buildStructuredErrorsNode(latest.structured_errors);
+        if (errNode) container.append(errNode);
+        else container.append(node('p', 'field-help', '本次任务存在未完成或异常步骤，已保存的图片会保留。可在高级设置查看详细日志。'));
       }
-      container.append(stats);
-      if (latest.status !== 'completed') container.append(node('p', 'field-help', latest.status === 'completed_with_pending'
-        ? '好图已暂存，打开 Eagle 后可在第一步一键补导。' : '已保存的图片会保留，部分步骤未完成。可在高级设置中查看详情。'));
+      const breakdownNode = buildPlatformBreakdownNode(latest.platform_breakdown);
+      if (breakdownNode) container.append(breakdownNode);
       for (const run of runs.slice(1, 5)) {
         const date = new Date(run.finished_at || run.started_at);
-        container.append(node('p', 'daily-run', `${Number.isNaN(date.getTime()) ? '此前收图' : date.toLocaleString('zh-CN')} · ${dailyRunLabel(run)} · 入库 ${run.totals?.imported ?? 0} 张`));
+        const importedCount = normalizeDailyFunnel(run).imported_verified;
+        container.append(node('p', 'daily-run', `${Number.isNaN(date.getTime()) ? '此前收图' : date.toLocaleString('zh-CN')} · ${dailyRunLabel(run)} · 入库核验 ${importedCount} 张`));
       }
     }
     container.append(node('p', 'field-help', foldersReady ? '好图按主题整理到以下目录' : '连接并建好目录后，好图会按主题整理'));
@@ -816,8 +1352,29 @@
       if (prefsEl) prefsEl.hidden = true;
       if (eventsEl) eventsEl.hidden = true;
       if (seedsToggle) seedsToggle.hidden = true;
-      if (platformsEl) platformsEl.replaceChildren(node('p', 'evo-empty', '运行自动收图后将显示平台产出遥测。'));
-      if (seedsEl) seedsEl.replaceChildren(node('p', 'evo-empty', '加载配置后将显示画师与关键词种子权重。'));
+      if (platformsEl) platformsEl.replaceChildren(node('p', 'evo-empty', '尚无足够样本，运行自动收图后将显示平台产出遥测。'));
+      if (seedsEl) seedsEl.replaceChildren(node('p', 'evo-empty', '尚无足够样本，完成首轮有效入库后再调整种子权重。'));
+      return;
+    }
+    const platformRows = list(obs.platform_yield);
+    const seedRows = list(obs.seed_leaderboard);
+    const prefsObj = obs.preferences || {};
+    const eventRows = list(obs.recent_events);
+    const totalSamples = platformRows.reduce((s, r) => s + (Number(r.discovered) || 0) + (Number(r.imported) || 0) + (Number(r.passed) || 0), 0)
+      + seedRows.reduce((s, r) => s + (Number(r.candidates_found) || 0), 0)
+      + (Number(prefsObj.total_feedback) || 0)
+      + eventRows.length;
+    if (totalSamples === 0) {
+      if (driftEl) {
+        driftEl.hidden = false;
+        driftEl.classList?.toggle('has-alerts', false);
+        driftEl.replaceChildren(node('span', '', '尚无足够样本：完成首轮有效入库后再展示通过率与自进化指标。'));
+      }
+      if (platformsEl) platformsEl.replaceChildren(node('p', 'evo-empty', '尚无足够样本，完成首轮收图后将展示各平台产出。'));
+      if (seedsEl) seedsEl.replaceChildren(node('p', 'evo-empty', '尚无足够样本，首轮有效入库前无需调整种子权重。'));
+      if (seedsToggle) seedsToggle.hidden = true;
+      if (prefsEl) prefsEl.hidden = true;
+      if (eventsEl) eventsEl.hidden = true;
       return;
     }
     if (driftEl) {
@@ -840,11 +1397,10 @@
       driftEl.replaceChildren(alertText, metrics);
     }
     if (platformsEl) {
-      const rows = list(obs.platform_yield);
-      if (!rows.length) {
+      if (!platformRows.length) {
         platformsEl.replaceChildren(node('p', 'evo-empty', '暂无平台历史采样记录。'));
       } else {
-        platformsEl.replaceChildren(...rows.map(row => {
+        platformsEl.replaceChildren(...platformRows.map(row => {
           const item = node('div', 'evo-platform-row');
           const top = node('div', 'evo-platform-top');
           const passPct = Math.round(Math.max(0, Math.min(1, Number(row.pass_rate) || 0)) * 100);
@@ -860,20 +1416,19 @@
       }
     }
     if (seedsEl) {
-      const seeds = list(obs.seed_leaderboard);
       const expanded = typeof state !== 'undefined' && Boolean(state.evoSeedsExpanded);
       if (seedsToggle) {
-        if (seeds.length > 6) {
+        if (seedRows.length > 6) {
           seedsToggle.hidden = false;
-          seedsToggle.textContent = expanded ? '收起至前 6 个' : `展开全部 ${seeds.length} 个种子`;
+          seedsToggle.textContent = expanded ? '收起至前 6 个' : `展开全部 ${seedRows.length} 个种子`;
         } else {
           seedsToggle.hidden = true;
         }
       }
-      if (!seeds.length) {
+      if (!seedRows.length) {
         seedsEl.replaceChildren(node('p', 'evo-empty', '暂无可调控种子。'));
       } else {
-        const shownSeeds = expanded ? seeds : seeds.slice(0, 6);
+        const shownSeeds = expanded ? seedRows : seedRows.slice(0, 6);
         seedsEl.replaceChildren(...shownSeeds.map(seed => {
           const isCooldown = string(seed.status) === 'cooldown';
           const row = node('div', `evo-seed-row${isCooldown ? ' is-cooldown' : ''}`);
@@ -903,18 +1458,17 @@
       }
     }
     if (prefsEl) {
-      const prefs = obs.preferences || {};
-      const liked = list(prefs.liked_cues).slice(0, 5).map(c => `+${string(c.cue)}(${Number(c.count) || 1})`);
-      const disliked = list(prefs.disliked_cues).slice(0, 4).map(c => `-${string(c.cue)}(${Number(c.count) || 1})`);
+      const liked = list(prefsObj.liked_cues).slice(0, 5).map(c => `+${string(c.cue)}(${Number(c.count) || 1})`);
+      const disliked = list(prefsObj.disliked_cues).slice(0, 4).map(c => `-${string(c.cue)}(${Number(c.count) || 1})`);
       if (liked.length || disliked.length) {
         prefsEl.hidden = false;
-        prefsEl.replaceChildren(node('b', '', `审美偏好（${Number(prefs.total_feedback) || 0} 条）：`), ...[...liked, ...disliked].map(txt => node('span', 'daily-badge', txt)));
+        prefsEl.replaceChildren(node('b', '', `审美偏好（${Number(prefsObj.total_feedback) || 0} 条）：`), ...[...liked, ...disliked].map(txt => node('span', 'daily-badge', txt)));
       } else {
         prefsEl.hidden = true;
       }
     }
     if (eventsEl) {
-      const evs = list(obs.recent_events).slice(0, 4);
+      const evs = eventRows.slice(0, 4);
       if (evs.length) {
         eventsEl.hidden = false;
         eventsEl.replaceChildren(...evs.map(ev => node('div', 'evo-event-item', `${string(ev.timestamp).slice(0, 16).replace('T', ' ')} · ${string(ev.target_id || ev.event_type)} (${string(ev.before)} → ${string(ev.after)}) · ${string(ev.rationale)}`)));
@@ -931,6 +1485,20 @@
       return `已调整 ${seedId}（权重 ${Number(data.weight ?? 1).toFixed(2)}x · ${data.status === 'cooldown' ? '冷却' : '启用'}）`;
     });
   }
+  function reconcileActiveDailyRun(active) {
+    if (active && ['queued', 'running'].includes(string(active.state)) && active.run_id) {
+      dailyUiState.activeRunId = string(active.run_id);
+      dailyUiState.activeRun = active;
+      saveActiveDailyRunId(dailyUiState.activeRunId);
+      renderDailyLiveProgress(active);
+      if (!dailyUiState.pollTimer) scheduleDailyRunPoll(dailyUiState.activeRunId);
+    } else if (!dailyUiState.pollTimer) {
+      dailyUiState.activeRunId = '';
+      dailyUiState.activeRun = null;
+      saveActiveDailyRunId('');
+      renderDailyLiveProgress(null);
+    }
+  }
   async function loadDaily() {
     const [status, history] = await Promise.all([api('/api/art-collector/status'), api('/api/art-collector/runs')]);
     const online = Boolean(status.eagle?.online);
@@ -944,21 +1512,35 @@
     $('daily-folders').hidden = online && ready;
     $('daily-init').hidden = ready;
     const pending = Number(status.pending_count) || 0;
-    $('daily-pending').textContent = pending > 0 ? `有 ${pending} 张图待补进 Eagle` : '暂存队列为空，全部已同步';
+    $('daily-pending').textContent = pending > 0 ? `有 ${pending} 张图待补进 Eagle` : '暂无待补导图片';
     $('daily-replay').hidden = pending <= 0;
-    const savedTimes = list(status.schedule?.times).join(', ') || '09:00, 21:00';
+    const scheduleInfo = status.schedule || {};
+    if (Number(scheduleInfo.defaults?.limit) > 0) {
+      dailyUiState.defaultLimit = Number(scheduleInfo.defaults.limit);
+      let hasStoredLimit = false;
+      try { hasStoredLimit = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('reference-desk-daily-limit')); } catch (_) {}
+      if (!hasStoredLimit && typeof syncDailyLimit === 'function') syncDailyLimit(dailyUiState.defaultLimit);
+    }
+    dailyUiState.savedSchedule = scheduleInfo;
+    const savedTimes = list(scheduleInfo.times).join(', ') || '09:00, 21:00';
     $('daily-schedule-badge').textContent = savedTimes;
-    if (document.activeElement !== $('daily-times')) $('daily-times').value = list(status.schedule?.times).join(',') || '09:00,21:00';
+    if (document.activeElement !== $('daily-times')) $('daily-times').value = list(scheduleInfo.times).join(',') || '09:00,21:00';
     const schedMetaEl = $('daily-schedule-meta');
     if (schedMetaEl) {
-      const schedPlatforms = list(status.schedule?.platforms);
-      const schedLimit = Number(status.schedule?.limit);
-      const schedFolder = string(status.schedule?.target_folder_name || (status.schedule?.target_folder_id ? '指定目录' : '画师日更 00–07'));
-      const schedState = status.schedule?.installed ? '系统定时已生效' : '保存后写入系统计划任务';
-      schedMetaEl.textContent = (schedPlatforms.length || schedLimit > 0)
-        ? `${schedState} · 每次 ${schedLimit || 12} 张 · ${schedPlatforms.length ? schedPlatforms.join(' / ') : '默认平台'} · 目标：${schedFolder}`
-        : `${schedState} · 可勾选上方开关把当前平台、张数和目录同步到定时任务。`;
+      const schedPlatforms = list(scheduleInfo.platforms);
+      const schedLimit = Number(scheduleInfo.limit) || dailyDefaultLimit();
+      const schedFolder = string(scheduleInfo.target_folder_name || (scheduleInfo.target_folder_id ? '指定目录' : '画师日更 00–07'));
+      const osHealth = scheduleInfo.os_health || null;
+      const healthText = osHealth
+        ? ({healthy: '系统任务已核验正常', degraded: '系统任务部分依赖异常', failing: '系统任务异常/未启用', not_installed: '未安装系统任务', unknown: '系统任务待核验'}[string(osHealth.health)] || '系统任务待核验')
+        : (scheduleInfo.installed ? '配置文件已生成（待实时核验系统任务）' : '尚未保存系统定时任务');
+      const savedAtText = scheduleInfo.saved_at ? ` · 保存于 ${formatDailyClock(scheduleInfo.saved_at)}` : '';
+      schedMetaEl.textContent = (schedPlatforms.length || Number(scheduleInfo.limit) > 0)
+        ? `${healthText} · 候选额度 ${schedLimit} · ${schedPlatforms.length ? schedPlatforms.map(dailyPlatformLabel).join(' / ') : '默认平台'} · 目标：${schedFolder}${savedAtText}`
+        : `${healthText} · 可勾选上方开关把本次平台、候选额度与目录同步到定时任务。`;
     }
+    renderDailyScheduleHealth(scheduleInfo.os_health || dailyUiState.scheduleHealth || null);
+    if (status.platforms) renderDailyPlatformCards(status.platforms, status.checked_at);
     const runs = list(history.runs);
     renderDailyRuns(runs, ready);
     const evolution = status.evolution || {};
@@ -967,6 +1549,8 @@
     $('daily-debug-output').hidden = false;
     $('daily-debug-output').textContent = JSON.stringify({runs, evolution}, null, 2);
     if (typeof renderDailyTargetFolders === 'function') renderDailyTargetFolders();
+    renderDailyScheduleDiff();
+    reconcileActiveDailyRun(status.active_run || null);
     if (typeof loadDailyAuth === 'function') await loadDailyAuth().catch(() => {});
   }
   async function dailyAction(button, action) {
@@ -974,9 +1558,16 @@
     $('daily-status').textContent = '正在处理，请稍等…';
     try { const message = await action(); $('daily-status').textContent = message || '已完成'; }
     catch (error) {
-      $('daily-status').textContent = '这次没能完成，请检查 Eagle 是否打开、时间是否填写正确，再试一次。详细原因可在高级设置查看。';
+      const structuredMsg = error?.data?.error?.message;
+      const rawMsg = string(error?.message);
+      const safeUserMsg = structuredMsg
+        ? string(structuredMsg)
+        : (error?.status && error.status >= 400 && error.status < 500 && rawMsg && !/sqlite|traceback|exception/i.test(rawMsg)
+          ? rawMsg
+          : '本次操作未完成，请查看下方错误详情或展开高级设置排查。');
+      $('daily-status').textContent = safeUserMsg;
       $('daily-debug-output').hidden = false;
-      $('daily-debug-output').textContent = string(error.message);
+      $('daily-debug-output').textContent = rawMsg;
     }
     finally { button.disabled = false; }
   }
@@ -995,21 +1586,24 @@
     if (!$('daily-runs').children.length) renderDailySkeleton($('daily-runs'), 2);
     dailyAction($('view-daily'), loadDaily);
   }
-  async function dailySchedule(dryRun) {
-    if (!dryRun) $('daily-schedule-badge').textContent = string($('daily-times').value).trim() || '09:00, 21:00';
+  async function dailySchedule(dryRun, forceSync = false) {
     const payload = {times: $('daily-times').value, os: $('daily-os').value, dry_run: dryRun};
-    if (Boolean($('daily-schedule-sync')?.checked)) {
+    if (forceSync || Boolean($('daily-schedule-sync')?.checked)) {
       payload.platforms = selectedDailyPlatforms();
-      const rawLimit = Number($('daily-collect-limit')?.value) || 10;
+      const rawLimit = Number($('daily-collect-limit')?.value) || dailyDefaultLimit();
       payload.limit = Math.max(1, Math.min(100, Math.round(rawLimit)));
       payload.target_folder_id = string($('daily-target-folder')?.value || '');
       payload.query = string($('daily-collect-query')?.value || '').trim();
     }
     const result = await dailyPost('schedule', payload);
+    if (!dryRun) {
+      const confirmedTimes = list(result?.times).join(', ') || string($('daily-times').value).trim() || '09:00, 21:00';
+      $('daily-schedule-badge').textContent = confirmedTimes;
+    }
     $('daily-schedule-output').hidden = false;
     $('daily-schedule-output').textContent = `${result.dry_run ? '预览 · 尚未安装' : '已应用'} · ${result.os} · ${result.timezone}\n${result.artifact_path}\n\n${result.artifact}\n${list(result.notes).join('\n')}`;
     if (!dryRun) await loadDaily();
-    return dryRun ? '配置预览已准备好，请展开高级设置查看。' : '定时已保存，到点会自动检索画师平台并把通过筛选的好图导入 Eagle。';
+    return dryRun ? '配置预览已准备好，请展开高级设置查看。' : '定时配置已保存，可点击「实时检查系统任务」核验生效状态。';
   }
   function selectedDailyPlatforms() {
     const map = [['daily-src-artstation', 'artstation'], ['daily-src-pinterest', 'pinterest'], ['daily-src-x', 'x_twitter'], ['daily-src-pixiv', 'pixiv'], ['daily-src-xhs', 'xiaohongshu'], ['daily-src-weibo', 'weibo']];
@@ -1043,41 +1637,204 @@
       return card;
     }));
   }
+  function formatDailyCollectOutcome(data) {
+    const funnel = normalizeDailyFunnel(data);
+    const outcome = string(data?.outcome);
+    const deltas = list(data?.folder_deltas).map(d => `${d.folder_name} +${d.count}`).join('、');
+    const folderHint = data?.target_folder_name ? `至「${data.target_folder_name}」` : '';
+    if (outcome === 'success') {
+      return `本轮完成：发现候选 ${funnel.discovered} 张，下载成功 ${funnel.downloaded} 张，原图已审 ${funnel.inspected} 张，入库核验 ${funnel.imported_verified} 张${folderHint}（${deltas || '已分类'}）。`;
+    }
+    if (outcome === 'partial_success') {
+      return `本轮部分成功：入库核验 ${funnel.imported_verified} 张${folderHint}（${deltas || '已分类'}），但部分平台或下载/入库环节存在异常，请查看下方明细。`;
+    }
+    if (outcome === 'no_new_items') {
+      return `本轮无新增可入库（${dailyNoNewReasonLabel(data?.no_new_reason)}）${data?.degraded ? '；注意：部分已选平台访问异常，请查看下方明细' : ''}。`;
+    }
+    if (outcome === 'pending_import') {
+      return `本轮已收集 ${funnel.pending_import} 张暂存待补导（Eagle 未在线），打开 Eagle 后可点击「一键补导」。`;
+    }
+    if (outcome === 'access_failed') {
+      return '来源访问失败：未能从已选平台获取到有效候选，请查看下方错误原因与恢复操作。';
+    }
+    if (outcome === 'download_failed') {
+      return `下载失败：发现候选 ${funnel.discovered} 张，但 0 张下载成功。请运行「下载链路预检」或查看下方错误原因。`;
+    }
+    if (outcome === 'screening_failed') {
+      return `筛选失败：已下载 ${funnel.downloaded} 张原图，但视觉筛选未能完成，请查看下方错误原因。`;
+    }
+    if (outcome === 'import_verification_failed') {
+      return '入库核验失败：写入 Eagle 后的数量校验未通过，请检查 Eagle 目标文件夹。';
+    }
+    if (outcome === 'halted_compliance') {
+      return '检测到平台风控或验证限制，本次任务已安全暂停。';
+    }
+    if (outcome === 'cancelled') {
+      return '本次任务已取消，已完成步骤的记录已安全保留。';
+    }
+    if (outcome === 'error' || (!outcome && data?.status === 'aborted_error')) {
+      return '本轮自动采集执行失败，请查看下方结构化错误与恢复建议。';
+    }
+    if (funnel.imported_verified > 0) {
+      return `本轮发现候选 ${funnel.discovered} 张，入库核验 ${funnel.imported_verified} 张${folderHint}（${deltas || '已分类'}）。`;
+    }
+    if (funnel.pending_import > 0) {
+      return `已收集 ${funnel.pending_import} 张暂存待补导（Eagle 未在线）。`;
+    }
+    return '本轮检索已结束，请查看下方漏斗与分平台明细。';
+  }
+  function applyDailyCollectResult(data) {
+    const summaryText = formatDailyCollectOutcome(data);
+    $('daily-collect-summary').textContent = summaryText;
+    const funnelEl = $('daily-collect-funnel');
+    if (funnelEl) {
+      funnelEl.hidden = false;
+      funnelEl.replaceChildren(buildDailyFunnelNode(data));
+    }
+    const errEl = $('daily-collect-errors');
+    if (errEl) {
+      const errNode = buildStructuredErrorsNode(data?.structured_errors);
+      errEl.hidden = !errNode;
+      errEl.replaceChildren(...(errNode ? [errNode] : []));
+    }
+    const breakdownEl = $('daily-collect-breakdown');
+    if (breakdownEl) {
+      const bdNode = buildPlatformBreakdownNode(data?.platform_breakdown || data?.platform_statuses);
+      breakdownEl.hidden = !bdNode;
+      breakdownEl.replaceChildren(...(bdNode ? [bdNode] : []));
+    }
+    if (typeof renderDailyPlatformHints === 'function') {
+      renderDailyPlatformHints(list(data?.structured_errors).length ? [] : list(data?.platform_statuses));
+    }
+    if (data?.eagle_counts && Object.keys(data.eagle_counts).length) {
+      const listFolders = Object.values(data.eagle_counts);
+      const totalAll = listFolders.reduce((sum, f) => sum + (Number(f.count) || 0), 0);
+      $('daily-eagle-counts').textContent = `Eagle「画师日更」当前共有 ${totalAll} 张（${listFolders.filter(f => Number(f.count) > 0).map(f => `${f.folder_name} ${f.count}`).join(' · ')}）`;
+    }
+    renderLatestImported(list(data?.imported_items));
+    return summaryText;
+  }
+  async function finalizeAsyncDailyRun(progress) {
+    stopDailyRunPoll();
+    dailyUiState.cancelling = false;
+    dailyUiState.activeRunId = '';
+    dailyUiState.activeRun = null;
+    saveActiveDailyRunId('');
+    renderDailyLiveProgress(null);
+    if (progress?.state === 'interrupted') {
+      $('daily-collect-summary').textContent = '任务心跳超时，后台进程可能已中断。请检查本机服务后重试。';
+      $('daily-latest-items').replaceChildren();
+      await loadDaily().catch(() => {});
+      return '任务已中断，请查看状态后重试。';
+    }
+    const payload = progress?.result || progress || {};
+    const summaryText = applyDailyCollectResult(payload);
+    await loadDaily().catch(() => {});
+    if (typeof loadCollections === 'function') loadCollections().catch(() => {});
+    return summaryText;
+  }
+  function scheduleDailyRunPoll(runId, onDone) {
+    stopDailyRunPoll();
+    if (!runId) return;
+    dailyUiState.pollTimer = setTimeout(async () => {
+      try {
+        const progress = await api(`/api/art-collector/auto-run/${encodeURIComponent(runId)}`);
+        dailyUiState.activeRun = progress;
+        const st = string(progress?.state);
+        if (['completed', 'failed', 'cancelled', 'interrupted'].includes(st)) {
+          const msg = await finalizeAsyncDailyRun(progress);
+          if ($('daily-status')) $('daily-status').textContent = msg;
+          if (typeof onDone === 'function') onDone(null, msg);
+          return;
+        }
+        renderDailyLiveProgress(progress);
+        scheduleDailyRunPoll(runId, onDone);
+      } catch (error) {
+        stopDailyRunPoll();
+        renderDailyLiveProgress(null);
+        $('daily-collect-summary').textContent = '暂时无法读取实时进度，请刷新页面或检查本机服务状态。';
+        if (typeof onDone === 'function') onDone(error);
+      }
+    }, 1500);
+  }
+  async function cancelDailyRun() {
+    const runId = dailyUiState.activeRunId;
+    if (!runId || dailyUiState.cancelling) return;
+    dailyUiState.cancelling = true;
+    renderDailyLiveProgress(dailyUiState.activeRun);
+    try {
+      const updated = await dailyPost(`auto-run/${encodeURIComponent(runId)}/cancel`, {});
+      dailyUiState.activeRun = updated;
+      renderDailyLiveProgress(updated);
+      if ($('daily-status')) $('daily-status').textContent = '已发送停止请求，等待当前步骤安全结束…';
+    } catch (error) {
+      dailyUiState.cancelling = false;
+      renderDailyLiveProgress(dailyUiState.activeRun);
+      if (typeof toast === 'function') toast(`停止请求未确认：${error.message}`);
+    }
+  }
   async function runDailyCollect() {
     const platforms = selectedDailyPlatforms();
     const query = $('daily-collect-query').value.trim();
-    const rawLimit = Number($('daily-collect-limit').value) || 10;
+    const rawLimit = Number($('daily-collect-limit').value) || dailyDefaultLimit();
     const limit = Math.max(1, Math.min(100, Math.round(rawLimit)));
     const targetFolderEl = $('daily-target-folder');
     const targetFolderId = targetFolderEl ? string(targetFolderEl.value) : '';
-    $('daily-collect-summary').textContent = '正在自动检索平台、下载原图、质检打分并写入 Eagle，请稍候…';
+    const strategy = string($('daily-collect-strategy')?.value || 'balanced');
+    const body = {platforms, query, limit, target_folder_id: targetFolderId, strategy, dry_run: false};
+    $('daily-collect-summary').textContent = '正在启动自动采集任务，稍后将实时展示各阶段漏斗与平台状态…';
+    if ($('daily-collect-errors')) { $('daily-collect-errors').hidden = true; $('daily-collect-errors').replaceChildren(); }
+    if ($('daily-collect-breakdown')) { $('daily-collect-breakdown').hidden = true; $('daily-collect-breakdown').replaceChildren(); }
+    if ($('daily-collect-funnel')) { $('daily-collect-funnel').hidden = true; $('daily-collect-funnel').replaceChildren(); }
     if (typeof renderDailyPlatformHints === 'function') renderDailyPlatformHints([]);
     renderDailySkeleton($('daily-latest-items'), Math.min(3, limit));
     try {
-      const data = await dailyPost('auto-run', {platforms, query, limit, target_folder_id: targetFolderId, dry_run: false});
-      const totals = data.totals || {};
-      const deltas = list(data.folder_deltas).map(d => `${d.folder_name} +${d.count}`).join('、');
-      const notes = list(data.platform_statuses).map(p => p.note).filter(Boolean).join('；');
-      const imported = Number(totals.imported) || 0;
-      const queued = Number(totals.queued_pending) || 0;
-      const folderHint = data.target_folder_name ? `至「${data.target_folder_name}」` : '';
-      $('daily-collect-summary').textContent = imported > 0
-        ? `本轮已发现 ${totals.discovered || 0} 张，通过筛选并写入 Eagle ${imported} 张${folderHint}（${deltas || '已分类'}）${notes ? '。' + notes : ''}`
-        : (queued > 0 ? `已收集 ${queued} 张暂存待补导（Eagle 未在线）${notes ? '。' + notes : ''}` : `本轮检索完成，暂无新图可入库（已拦截或已收录）${notes ? '。' + notes : ''}`);
-      if (typeof renderDailyPlatformHints === 'function') renderDailyPlatformHints(list(data.platform_statuses));
-      if (data.eagle_counts && Object.keys(data.eagle_counts).length) {
-        const listFolders = Object.values(data.eagle_counts);
-        const totalAll = listFolders.reduce((sum, f) => sum + (Number(f.count) || 0), 0);
-        $('daily-eagle-counts').textContent = `Eagle「画师日更」当前共有 ${totalAll} 张（${listFolders.filter(f => Number(f.count) > 0).map(f => `${f.folder_name} ${f.count}`).join(' · ')}）`;
+      let started;
+      try {
+        started = await dailyPost('auto-run/start', body);
+      } catch (startErr) {
+        if (startErr?.status === 409 && startErr?.data?.active_run_id) {
+          const activeId = string(startErr.data.active_run_id);
+          dailyUiState.activeRunId = activeId;
+          saveActiveDailyRunId(activeId);
+          $('daily-collect-summary').textContent = '已有自动采集任务正在运行，已自动接管实时进度显示。';
+          return await new Promise((resolve, reject) => scheduleDailyRunPoll(activeId, (err, msg) => err ? reject(err) : resolve(msg)));
+        }
+        if (startErr?.status === 404 || startErr?.status === 405) {
+          const syncData = await dailyPost('auto-run', body);
+          const msg = applyDailyCollectResult(syncData);
+          await loadDaily();
+          if (typeof loadCollections === 'function') loadCollections().catch(() => {});
+          return msg;
+        }
+        throw startErr;
       }
-      renderLatestImported(list(data.imported_items));
+      if (started && started.run_id && !started.outcome) {
+        dailyUiState.activeRunId = string(started.run_id);
+        dailyUiState.activeRun = {run_id: started.run_id, state: started.state || 'queued', stage: 'replay', funnel: {discovered: 0, downloaded: 0, inspected: 0, passed: 0, imported_verified: 0}};
+        saveActiveDailyRunId(dailyUiState.activeRunId);
+        renderDailyLiveProgress(dailyUiState.activeRun);
+        return await new Promise((resolve, reject) => scheduleDailyRunPoll(dailyUiState.activeRunId, (err, msg) => err ? reject(err) : resolve(msg)));
+      }
+      const msg = applyDailyCollectResult(started);
       await loadDaily();
       if (typeof loadCollections === 'function') loadCollections().catch(() => {});
-      return imported > 0 ? `已成功自动检索并入库 ${imported} 张新参考图${folderHint}！` : '本轮自动巡检已完成。';
+      return msg;
     } catch (error) {
+      stopDailyRunPoll();
+      renderDailyLiveProgress(null);
       $('daily-latest-items').replaceChildren();
       if (typeof renderDailyPlatformHints === 'function') renderDailyPlatformHints([]);
-      $('daily-collect-summary').textContent = '自动收图未能完成，请检查 Eagle 是否打开或网络是否通畅。';
+      if (error?.data?.error) {
+        const errNode = buildStructuredErrorsNode([error.data.error]);
+        if ($('daily-collect-errors') && errNode) {
+          $('daily-collect-errors').hidden = false;
+          $('daily-collect-errors').replaceChildren(errNode);
+        }
+        $('daily-collect-summary').textContent = string(error.data.error.message || '自动采集未能启动，请查看下方错误建议。');
+      } else {
+        $('daily-collect-summary').textContent = '自动采集未能完成，请查看下方错误详情或先运行下载链路预检。';
+      }
       throw error;
     }
   }
@@ -1136,6 +1893,12 @@
   $('daily-schedule-preview').addEventListener('click', () => dailyAction($('daily-schedule-preview'), () => dailySchedule(true)));
   $('daily-schedule-apply').addEventListener('click', () => dailyAction($('daily-schedule-apply'), () => dailySchedule(false)));
   $('daily-collect-now').addEventListener('click', () => dailyAction($('daily-collect-now'), runDailyCollect));
+  $('daily-collect-cancel')?.addEventListener('click', cancelDailyRun);
+  $('daily-platforms-refresh')?.addEventListener('click', () => dailyAction($('daily-platforms-refresh'), refreshDailyPlatforms));
+  $('daily-preflight-run')?.addEventListener('click', () => dailyAction($('daily-preflight-run'), runDailyPreflight));
+  $('daily-diff-sync-to-schedule')?.addEventListener('click', () => dailyAction($('daily-diff-sync-to-schedule'), syncRunConfigToSchedule));
+  $('daily-diff-load-from-schedule')?.addEventListener('click', loadScheduleIntoRunConfig);
+  $('daily-schedule-health-refresh')?.addEventListener('click', () => dailyAction($('daily-schedule-health-refresh'), () => loadScheduleHealth(true)));
   document.querySelectorAll('[data-daily-times]').forEach(chip => chip.addEventListener('click', () => {
     $('daily-times').value = chip.dataset.dailyTimes;
     $('daily-status').textContent = '时间已填好，点「保存定时」即可生效。';
@@ -2125,12 +2888,22 @@
     huabanStatus.title = string(huabanBrowser.detail);
     const socialStatus = $('social-collectors-status');
     const social = status.social_collectors || {};
+    const unifiedPlatforms = status.platforms && typeof status.platforms === 'object' ? status.platforms : null;
+    const xhsUnified = unifiedPlatforms?.xiaohongshu || null;
     const socialLines = Object.entries({xiaohongshu: '小红书', douyin: '抖音'}).map(([id, label]) => {
+      if (id === 'xiaohongshu' && xhsUnified) {
+        return `${label}${platformStateInfo(xhsUnified.state).label}`;
+      }
       const row = social[id] || {};
-      return `${label}${row.connected ? (row.login_verified === false && id === 'xiaohongshu' ? '未登录' : '已连接') : '未连接'}`;
+      return `${label}${row.connected ? (row.login_verified === false && id === 'xiaohongshu' ? '待登录' : '已连接') : '未启动'}`;
     });
-    socialStatus.textContent = `小红书 / 抖音采集服务：${socialLines.join('、')}；服务未连接时请先按 README 启动对应本机服务。`;
-    socialStatus.title = Object.values(social).map(row => string(row.detail)).filter(Boolean).join('；');
+    const checkedSuffix = xhsUnified?.checked_at ? `（检测于 ${formatDailyClock(xhsUnified.checked_at)}）` : '';
+    socialStatus.textContent = `小红书 / 抖音采集服务：${socialLines.join('、')}${checkedSuffix}；服务未启动时请先按说明启动对应本机服务。`;
+    socialStatus.title = [xhsUnified?.detail, ...Object.values(social).map(row => string(row.detail))].filter(Boolean).join('；');
+    if (unifiedPlatforms) {
+      dailyAuthState.data = {...(dailyAuthState.data || {}), platforms: unifiedPlatforms, checked_at: status.checked_at || dailyAuthState.data?.checked_at};
+      renderDailyAuthUI();
+    }
     renderEagleHelp();
     renderAiHelp();
     renderEagle();
@@ -2794,7 +3567,7 @@
   const dailyPlatformIds = ['daily-src-artstation', 'daily-src-pinterest', 'daily-src-x', 'daily-src-pixiv', 'daily-src-weibo', 'daily-src-xhs'];
   const dailyBuiltinPresets = {
     curated: {platforms: ['daily-src-artstation', 'daily-src-pinterest', 'daily-src-pixiv'], limit: 30, label: '日更精品 · 30张'},
-    quick: {platforms: ['daily-src-artstation', 'daily-src-pinterest', 'daily-src-x'], limit: 10, label: '快速补图 · 10张'},
+    quick: {platforms: ['daily-src-artstation', 'daily-src-pinterest', 'daily-src-x'], limit: 12, label: '快速补图 · 12张'},
     deep: {platforms: [...dailyPlatformIds], limit: 60, label: '全平台深度 · 60张'},
   };
   function readCustomDailyPreset() {
@@ -2823,6 +3596,7 @@
         localStorage.setItem('reference-desk-daily-platforms', JSON.stringify(snapshot));
       }
     } catch (_) {}
+    renderDailyScheduleDiff();
   }
   function applyDailyPreset(presetId) {
     const preset = presetId === 'custom' ? readCustomDailyPreset() : dailyBuiltinPresets[presetId];
@@ -2837,13 +3611,13 @@
       btn.classList?.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
-    if ($('daily-status')) $('daily-status').textContent = `已应用「${preset.label || '我的预设'}」：${val} 张`;
+    if ($('daily-status')) $('daily-status').textContent = `已应用「${preset.label || '我的预设'}」：候选额度 ${val}`;
   }
   document.querySelectorAll('[data-daily-preset]').forEach(btn => btn.addEventListener('click', () => applyDailyPreset(btn.dataset.dailyPreset)));
   $('daily-preset-save')?.addEventListener('click', () => {
     const checked = dailyPlatformIds.filter(id => Boolean($(id)?.checked));
     if (!checked.length) { toast('请先勾选至少一个平台'); return; }
-    const limit = Math.max(1, Math.min(100, Math.round(Number($('daily-collect-limit')?.value) || 10)));
+    const limit = Math.max(1, Math.min(100, Math.round(Number($('daily-collect-limit')?.value) || dailyDefaultLimit())));
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem('reference-desk-daily-preset', JSON.stringify({platforms: checked, limit}));
@@ -2858,16 +3632,18 @@
     if (state.observatory) renderEvolutionObservatory(state.observatory);
   });
   $('daily-auth-xhs-refresh')?.addEventListener('click', () => {
-    loadDailyAuth().then(res => {
-      const xhs = res?.xiaohongshu || {};
-      toast(xhs.logged_in ? '小红书 18060 服务已连接并登录' : (xhs.online ? '小红书 18060 服务已启动，请在本地登录' : '小红书 18060 服务未启动'));
+    refreshDailyPlatforms().then(() => {
+      const xhs = dailyAuthState.data?.platforms?.xiaohongshu || dailyAuthState.data?.xiaohongshu || {};
+      toast(`小红书状态：${platformStateInfo(xhs.state).label}`);
     }).catch(() => toast('检测小红书服务失败'));
   });
   $('daily-src-xhs')?.addEventListener('change', () => {
     if (!$('daily-src-xhs')?.checked) return;
-    const xhs = dailyAuthState.data?.xiaohongshu || {};
-    if (xhs.online === false) toast(xhs.detail || '小红书本地服务(18060)未启动，需先启动服务');
-    else if (xhs.online && xhs.logged_in === false) toast('小红书 18060 服务尚未登录，请先完成扫码登录');
+    const xhs = dailyAuthState.data?.platforms?.xiaohongshu || dailyAuthState.data?.xiaohongshu || {};
+    const st = string(xhs.state);
+    if (st === 'not_running' || xhs.online === false) toast(xhs.detail || '小红书本地服务未启动，需先启动服务');
+    else if (st === 'needs_login' || (xhs.online && xhs.logged_in === false)) toast('小红书服务待登录，请先完成扫码登录');
+    else if (st === 'timeout_unknown') toast('小红书服务检测超时，状态未知，可点击刷新平台状态重试');
   });
 
   document.querySelectorAll('[data-daily-limit]').forEach(chip => chip.addEventListener('click', () => {
@@ -2878,11 +3654,12 @@
     const val = syncDailyLimit($('daily-collect-limit').value);
     try { if (typeof localStorage !== 'undefined') localStorage.setItem('reference-desk-daily-limit', string(val)); } catch (_) {}
   });
+  $('daily-collect-query')?.addEventListener('input', () => renderDailyScheduleDiff());
   $('daily-limit-plus')?.addEventListener('click', () => {
-    const val = syncDailyLimit((Number($('daily-collect-limit')?.value) || 10) + 10);
+    const val = syncDailyLimit((Number($('daily-collect-limit')?.value) || dailyDefaultLimit()) + 10);
     try { if (typeof localStorage !== 'undefined') localStorage.setItem('reference-desk-daily-limit', string(val)); } catch (_) {}
   });
-  let savedDailyLimit = 10;
+  let savedDailyLimit = dailyDefaultLimit();
   try {
     if (typeof localStorage !== 'undefined') {
       const rawLimit = Number(localStorage.getItem('reference-desk-daily-limit'));
@@ -2976,6 +3753,7 @@
         localStorage.setItem(`reference-desk-daily-target:${state.libraryKey}`, string($('daily-target-folder').value));
       }
     } catch (_) { /* Storage may be disabled. */ }
+    renderDailyScheduleDiff();
   });
   $('daily-auth-pixiv-btn')?.addEventListener('click', () => startDailyAuth('pixiv', false));
   $('daily-auth-weibo-btn')?.addEventListener('click', () => startDailyAuth('weibo', false));
@@ -3041,9 +3819,17 @@
   }
   async function loadOnboardingStatus() {
     const listEl = $('onboarding-checklist');
+    const stagesEl = $('onboarding-setup-stages');
+    const overallEl = $('onboarding-verify-overall');
     if (listEl) listEl.replaceChildren(node('p', 'field-help', '正在检测本机环境与 Codex 状态…'));
+    if (stagesEl) stagesEl.replaceChildren(node('p', 'field-help', '正在读取分阶段核验结果…'));
     try {
-      const data = await api('/api/onboarding/status');
+      const [statusRes, verifyRes] = await Promise.allSettled([
+        api('/api/onboarding/status'),
+        api('/api/art-collector/setup/verify'),
+      ]);
+      if (statusRes.status !== 'fulfilled') throw statusRes.reason;
+      const data = statusRes.value;
       const items = [
         {
           ok: Boolean(data.eagle?.online),
@@ -3052,29 +3838,57 @@
         },
         {
           ok: Boolean(data.codex_cli?.logged_in),
-          title: '2. Codex CLI 接入前提',
+          title: '2. Codex CLI 接入前提（可选）',
           detail: string(data.codex_cli?.detail || (data.codex_cli?.installed ? '已检测到 Codex CLI' : '未检测到 Codex CLI，可先安装并运行 codex login')),
         },
         {
           ok: Boolean(data.auth?.pixiv_logged_in || data.auth?.weibo_logged_in || data.auth?.xhs_online),
-          title: '3. 平台持久化登录（一次登录长期保持）',
-          detail: `Pixiv ${data.auth?.pixiv_logged_in ? '已保持' : '未登录'} · 微博 ${data.auth?.weibo_logged_in ? '已保持' : '未登录'} · 小红书 ${data.auth?.xhs_online ? '在线' : '未启动'}`,
+          title: '3. 平台会话保存状态',
+          detail: `Pixiv ${data.auth?.pixiv_logged_in ? '已保存会话' : '待登录'} · 微博 ${data.auth?.weibo_logged_in ? '已保存会话' : '待登录'} · 小红书 ${data.auth?.xhs_online ? '服务在线' : '未启动'}`,
         },
         {
-          ok: Boolean(data.schedule?.installed),
+          ok: Boolean(data.schedule?.os_health ? data.schedule.os_health.health === 'healthy' : data.schedule?.installed),
           title: '4. 系统每日自动定时搜集',
-          detail: `${data.schedule?.installed ? '已注册系统定时' : '尚未注册定时'} · ${list(data.schedule?.times).join(', ') || '09:00, 21:00'}（每次 ${data.schedule?.limit || 12} 张）`,
+          detail: `${data.schedule?.os_health ? ({healthy: '系统任务正常', degraded: '部分依赖异常', failing: '任务异常/未启用', not_installed: '未安装系统任务', unknown: '待核验'}[string(data.schedule.os_health.health)] || '待核验') : (data.schedule?.installed ? '配置文件已生成（请在日更页实时核验系统任务）' : '尚未注册系统定时')} · ${list(data.schedule?.times).join(', ') || '09:00, 21:00'}（候选额度 ${data.schedule?.limit || dailyDefaultLimit()}）`,
         },
       ];
       if (listEl) {
         listEl.replaceChildren(...items.map(item => {
           const row = node('div', `onboarding-check-item${item.ok ? ' is-ok' : ''}`);
-          const badge = node('span', 'onboarding-check-badge', item.ok ? '就绪' : '待配置');
+          const badge = node('span', 'onboarding-check-badge', item.ok ? '就绪' : '待处理');
           const textWrap = node('div', 'onboarding-check-text');
           textWrap.append(node('b', '', item.title), node('small', '', item.detail));
           row.append(badge, textWrap);
           return row;
         }));
+      }
+      if (stagesEl && verifyRes.status === 'fulfilled' && verifyRes.value) {
+        const verify = verifyRes.value;
+        const overallMap = {ready: '全部就绪', partial: '部分就绪', not_ready: '存在阻塞项'};
+        const stageNames = {
+          app: '应用配置',
+          dependencies: '运行依赖',
+          background_service: '后台常驻服务',
+          mcp: 'Codex MCP',
+          daily_task: '每日计划任务',
+          eagle: 'Eagle 连接',
+          platforms: '平台状态',
+          download_path: '下载链路预检',
+        };
+        const stateNames = {ok: '正常', failed: '未通过', skipped: '已跳过', unknown: '待核验'};
+        if (overallEl) overallEl.textContent = overallMap[string(verify.overall)] || '待核验';
+        stagesEl.replaceChildren(...list(verify.stages).map(st => {
+          const row = node('div', `onboarding-stage-row is-${string(st.state || 'unknown')}`);
+          row.append(
+            node('span', 'onboarding-stage-badge', stateNames[string(st.state)] || '待核验'),
+            node('b', '', stageNames[string(st.id)] || string(st.id)),
+            node('small', '', string(st.detail || ''))
+          );
+          return row;
+        }));
+      } else if (stagesEl) {
+        if (overallEl) overallEl.textContent = '不可用';
+        stagesEl.replaceChildren(node('p', 'field-help', '暂未读取到分阶段核验接口。'));
       }
       if ($('onboarding-codex-cmd') && data.codex_cli?.mcp_command) {
         $('onboarding-codex-cmd').textContent = string(data.codex_cli.mcp_command);
